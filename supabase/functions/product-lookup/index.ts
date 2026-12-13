@@ -97,9 +97,9 @@ async function externalCandidates(db: Db, owner: string, gtin: string): Promise<
 
   const key = Deno.env.get("UPCITEMDB_KEY");
   const upc = gtin.startsWith("00") ? gtin.slice(2) : gtin.slice(1);
-  const url = key
-    ? `https://api.upcitemdb.com/prod/v1/lookup?upc=${upc}`
-    : `https://api.upcitemdb.com/prod/trial/lookup?upc=${upc}`;
+  // Fixed host; the code is digits only (checked by parseScan), and URL encodes it anyway.
+  const url = new URL(key ? "https://api.upcitemdb.com/prod/v1/lookup" : "https://api.upcitemdb.com/prod/trial/lookup");
+  url.searchParams.set("upc", upc);
   const headers: Record<string, string> = { Accept: "application/json" };
   if (key) {
     headers.user_key = key;
@@ -107,7 +107,7 @@ async function externalCandidates(db: Db, owner: string, gtin: string): Promise<
   }
   let items: Record<string, unknown>[] = [];
   try {
-    const res = await fetch(url, { headers, signal: AbortSignal.timeout(8000) });
+    const res = await fetch(url.href, { headers, signal: AbortSignal.timeout(8000) });
     if (res.status === 429) return { candidates: [], quotaHit: true };
     if (res.ok) {
       const body = await res.json();
