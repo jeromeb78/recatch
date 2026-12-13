@@ -5,6 +5,10 @@ Product names, codes and prices in the mockups are illustrative. Review it, answ
 
 ## Goal
 
+**Who it's for:** JTC Collectibles first, and resellers of collectibles in general: die-cast, trading cards, Funko,
+LEGO, comics, figures. What collectibles need differently is in **[00-collectibles.md](00-collectibles.md)**. Read it
+first.
+
 Scan an item → identify it (UPC, MPN, product name) → add it to one master inventory → publish it to the places it sells
 → get a recommended price for each place.
 
@@ -17,6 +21,7 @@ and connect it to what already exists, rather than building a separate app.
 
 | # | Module | Doc | What it does |
 |---|---|---|---|
+| 0 | Collectibles | [00-collectibles.md](00-collectibles.md) | Category templates, variants and chase pieces, graded slabs, lots, buy check, show mode, a shared catalog, collectibles price sources. |
 | 1 | Barcode scanner | [01-scanner.md](01-scanner.md) | Phone camera and Bluetooth/USB scanners read UPC/EAN/Code 128/QR. Receive, count, look up and pull modes. Works offline. |
 | 2 | Product identification | [02-product-lookup.md](02-product-lookup.md) | Turns a barcode into a product: UPC, MPN, name, brand, image. Checks your own data first, then a shared cache, then UPC databases and marketplaces, then a photo read by Claude. Handles one UPC that covers many products. |
 | 3 | Master inventory | [03-master-inventory.md](03-master-inventory.md) | Products, identifiers, locations and a stock ledger. On hand = sum of movements. Ties receipts (cost) and sales (units out) to each product. |
@@ -63,12 +68,12 @@ and connect it to what already exists, rather than building a separate app.
 
 | Phase | Ships | Depends on |
 |---|---|---|
-| **P1 – Scan & count** | Products, identifiers, locations, ledger (module 3 core). Scanner with camera + HID scanner, receive/count/lookup (module 1). Lookup chain: own data → shared cache → one UPC API → Claude photo (module 2). Inventory list and product page. Link receipts' landed cost to receive movements. | — |
+| **P1 – Scan & count** | Products, identifiers, locations, ledger (module 3 core). Category templates (die-cast first), variants, graded units, lots/acquisitions, buy check (own-sales data only). Scanner with camera + HID scanner, receive/count/lookup (module 1). Lookup chain: own data → shared cache → one UPC API → Claude photo (module 2). Inventory list and product page. Link receipts' landed cost to receive movements. | — |
 | **P2 – WooCommerce two-way** | Adapter framework + sync queue. WooCommerce read/write: create/update products, push stock and price, map existing Woo products by SKU/GTIN. Sales from `sales-sync` post "sale" movements. | P1 |
 | **P3 – Pricing v1** | Cost floor per channel, fee profiles, own-sales history, eBay active-listing comps, recommendation + approve/push. | P1 (P2 to push) |
-| **P4 – eBay listing** | eBay OAuth, Inventory API (inventory item → offer → publish), order pull, quantity sync. | P2 |
-| **P5 – More channels** | Shopify, Etsy, Google Merchant feed, generic CSV export (Mercari, Whatnot, Facebook…). Amazon SP-API last (heaviest approval). | P2 |
-| **P6 – Pricing v2** | Sold comps where available, Amazon competitive pricing, stock-age markdown rules, scheduled repricing. | P3, P5 |
+| **P4 – eBay listing + show mode** | Show mode (in-person sales). eBay OAuth, Inventory API (inventory item → offer → publish), order pull, quantity sync. | P2 |
+| **P5 – More channels** | Whatnot, Mercari and Facebook (API where offered, else CSV), TCGplayer and COMC for card sellers, Shopify, Etsy, Google Merchant feed. Amazon last (approval needed; toys/collectibles may be gated). | P2 |
+| **P6 – Pricing v2 + shared catalog** | Sold comps where available, PriceCharting/hobbyDB guides, anonymized prices pooled across resellers, stock-age markdown rules, scheduled repricing. Opt-in shared catalog with review. | P3, P5 |
 
 Each phase ends with tests (pure logic in `web/src/lib/*.ts` with Deno tests, like the existing `pnl`/`costs` code) and
 an update to the main README.
@@ -77,15 +82,15 @@ an update to the main README.
 
 These change the design. Defaults in **bold** are what gets built if there is no answer.
 
-1. **Which marketplaces, in what order?** Default: **WooCommerce → eBay → Shopify/Etsy → Amazon.**
-2. **Scanner hardware:** phone camera only, or also a Bluetooth/USB scanner? Default: **both** (a HID scanner costs
-   nothing extra to support).
-3. **UPC database budget:** free tiers only, or a paid plan (roughly $20–$100/month depending on provider and volume)?
-   Default: **one paid provider behind the shared cache**, with free tiers as fallback.
-4. **Is this app the master, or is WooCommerce?** Default: **this app is the master**; Woo becomes one channel.
-5. **Condition / grading:** new vs used only, or collector card condition (mint, soft corners, cracked blister)?
-   Default: **condition + free-text notes**, with condition affecting price comps.
-6. **Locations:** do you need bins/shelves/totes, or one location? Default: **optional locations**, single default.
-7. **Auto-publish:** should approved price rules push automatically, or always ask? Default: **always ask** at first.
-8. **Unique items:** do you sell one-of-a-kind items (graded cars, customs) that need one listing per physical item
-   instead of a quantity? Default: **supported** via serialized units (module 3).
+1. **Which categories first?** Default: **die-cast (JTC)**, then trading cards, then Funko/LEGO/comics.
+2. **Which marketplaces, in what order?** Default: **WooCommerce → eBay → Whatnot/Mercari (CSV first) → TCGplayer/COMC
+   → Shopify/Etsy → Amazon.**
+3. **Scanner hardware:** phone camera only, or also a Bluetooth/USB scanner? Default: **both**.
+4. **Data budget:** a paid UPC database and price guide (PriceCharting and similar), or free sources only at first?
+   Default: **one paid UPC provider, plus eBay and your own sales**. Price guides are added in P6.
+5. **Is this app the master, or is WooCommerce?** Default: **this app is the master**; Woo is one channel.
+6. **Shared catalog:** offer the opt-in catalog shared between resellers from the start, or keep each account's data
+   private until there are more users? Default: **private now, shared catalog in P6**.
+7. **Selling it to other resellers:** is a public sign-up with plans the goal (that changes onboarding, limits and
+   billing), or invite-only for now? Default: **invite-only**, with per-account limits ready for plans later.
+8. **Auto-publish:** should approved prices push automatically, or always ask first? Default: **always ask** at first.

@@ -21,6 +21,7 @@ real time.
 | Shipping | Who pays (free shipping or charged), average label cost by weight from `shipments` (Easyship) |
 | Market comps | eBay Browse API active listings by GTIN/EPID or keywords (+ sold data only where the account has access); Amazon competitive pricing (SP-API) once connected; own past sales (`sales_lines`) |
 | Velocity | Units sold per 30 days per product and channel; days on hand from oldest receive movement |
+| Price guides | PriceCharting (cards, sealed, comics, Funko), hobbyDB / Pop Price Guide, TCGplayer market price, opted-in resellers' pooled sales (see [collectibles](00-collectibles.md#market-data-sources-for-collectibles)) |
 | Your settings | Minimum margin %, minimum profit $, rounding (.99 / .49 / whole), per-channel markup |
 
 ## Recommendation
@@ -50,6 +51,19 @@ Outputs per channel: recommended price, range, expected fees, expected profit an
 (high/medium/low), and a plain-language reason list. Logic lives in `web/src/lib/pricing.ts` (pure, Deno-tested with
 fixed comp sets) and is copied to `_shared` with the existing sync script, so the app, the worker and the MCP tool
 `recommend_price` compute the same thing.
+
+### Collectibles rules
+
+- Comps must match **variant and grade** to count. A Super Treasure Hunt is never priced off mainline comps, and a
+  PSA 10 never off a PSA 9 or raw copy. Near grades (PSA 9 for a PSA 10) count only as low-weight hints.
+- **Chase flag:** if the item has chase signals but too few chase comps, confidence is low and the price is never
+  set below the median common-version price × a chase floor (default 3×, editable). It goes to review, never to auto-push.
+- **Raw vs graded:** for raw cards above a value you set, the recommendation also shows whether **grading pays**:
+  expected graded value × chance of each grade, minus the grading fee and shipping, against selling raw.
+- **Live auctions (Whatnot):** the recommendation gives a **start price** and a **minimum you'd accept**, not a list
+  price.
+- **Lots out:** for low-value commons that don't sell alone, it suggests **lot** listings (e.g. 10 mainline cars) priced
+  from lot comps.
 
 ### Matching comps
 

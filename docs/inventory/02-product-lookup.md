@@ -20,6 +20,8 @@ Stops at the first step that returns a confident single match; otherwise merges 
 | 4 | **UPC database API** | paid per call | One configured provider (e.g. UPCitemdb, Barcode Lookup, Go-UPC, EAN-Search). Returns title, brand, MPN/model, images. Behind a per-account daily cap. |
 | 5 | **Marketplace catalogs** | free with dev account | eBay Browse API search by GTIN (titles, item specifics incl. MPN, category); Amazon SP-API Catalog Items by UPC/EAN (brand, model/part number) once an Amazon seller account is connected. |
 | 6 | **Claude photo read** | Claude call | Photo of the package: brand, product name, MPN / toy number, series, year, scale, condition notes. Uses structured output like the receipt extractor. Also picks among candidates from steps 1–5. |
+| 6b | **Grader cert lookup** | free / per grader | For slabs: cert # → card, set, grade, where the grader offers a public lookup. |
+| 6c | **Shared collectibles catalog** | free | Facts contributed by opted-in resellers (P6). Strongest source for assortment UPCs and variants. |
 | 7 | **Manual** | — | Type a name; the product is created and the barcode linked to it for next time. |
 
 Provider choice, pricing and rate limits must be checked against each provider's current terms before P1; the
@@ -40,6 +42,17 @@ number (toy number / MPN / collector number) printed on the package, and that nu
 the next scan + photo resolves instantly. For items you handle often, module 1 can print your own SKU label to scan
 instead.
 
+## Template-driven photo read
+
+The Claude photo prompt and output schema come from the item's **category template**
+([collectibles](00-collectibles.md#category-templates)). A die-cast read asks for the toy #, series and series #,
+year and color, plus chase signs. A card read asks for set, card #, parallel and language. A slab read asks for grader,
+grade and cert #. A photo of the back of a die-cast card, where the toy # is printed, is supported, as are several
+photos of one item.
+
+The **chase / variant guard**: the photo read returns `chase_signals[]`, such as a Treasure Hunt flame logo, Real
+Riders or a chase sticker. Any signal stops automatic matching to the common version and asks for a confirm.
+
 ## Candidate shape
 
 ```ts
@@ -52,7 +65,11 @@ interface ProductCandidate {
   title: string;
   category?: string;
   imageUrls: string[];
-  attributes: Record<string, string>;   // scale, series, year, color, casting…
+  attributes: Record<string, string>;   // per category template: casting, series #, set, card #, box #…
+  template?: string;             // 'diecast' | 'tcg_single' | 'tcg_sealed' | 'funko' | 'lego' | 'comic' | …
+  variant?: string;              // 'Treasure Hunt', 'Holo', 'Chase', 'Error: no tampo'…
+  chaseSignals?: string[];
+  grade?: { grader: string; grade: string; cert: string };
   sources: { field: string; source: 'own' | 'receipt' | 'store' | 'cache' | 'upcdb' | 'ebay' | 'amazon' | 'claude' | 'manual'; confidence: number }[];
   yourCost?: { unit: number; from: string };   // via costs.ts
   onHand?: number;

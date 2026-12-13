@@ -13,11 +13,18 @@
   - ITF-14 (cases)
   - Code 128 and Code 39 (store and warehouse labels)
   - QR and Data Matrix, including GS1 Digital Link
+  - EAN-5 and EAN-2 add-ons (comics: issue, cover and printing). Only the WebAssembly decoder reads these, so it is used for comics.
+  - Barcodes on grading slab labels (PSA, CGC, BGS…), read as cert numbers
 - Four modes:
   - **Receive:** add stock.
   - **Count:** cycle count.
   - **Lookup:** look only, change nothing.
   - **Pull:** remove stock for a sale, damage or personal use.
+  - **Buy check:** scan in a store or at a show, type the asking price, and see comps, profit after fees and what you
+    already own. Nothing is saved unless you tap **Bought it** (see [collectibles](00-collectibles.md)).
+  - **Show mode:** fast in-person selling at a table. The price comes from the listing, you can take a discount, and
+    payment is recorded as cash, card or trade. Works offline.
+  - **Receive into a lot:** scans attach to an acquisition so the lot's total cost can be spread across the items.
 - Running quantity per scan, a batch summary, and undo.
 - An offline queue. You can scan in a storage unit with no signal, and the scans sync when you are back online.
 - Printing your own SKU labels (Code 128) for items with no barcode or a shared barcode.
@@ -129,6 +136,26 @@ The choice is remembered for this batch. If the next 10 scans are the same UPC, 
 
 - A list of every queued movement, editable (quantity, condition, location, cost) and removable before submitting.
 - Shows the sync status of each one: queued, sent or failed.
+
+### Buy check
+
+```
+┌──────────────────────────────────────┐
+│ ◀  Buy check                         │
+├──────────────────────────────────────┤
+│ Hot Wheels '71 Datsun 510 · HKG47    │
+│ ⚠ Looks like a Treasure Hunt (flame  │
+│   logo on card). Confirm?  [Yes][No] │
+├──────────────────────────────────────┤
+│ Asking   [ $1.25 ]                   │
+│ Sells for  $6.50–$9.00 (eBay, 30 d)  │
+│ After fees & shipping   ≈ $4.10      │
+│ Profit ≈ $2.85 · You own 0           │
+│ Sells in ~ 9 days (12 sold, 30 d)    │
+├──────────────────────────────────────┤
+│ [ Skip ]                [ Bought it ]│
+└──────────────────────────────────────┘
+```
 
 ## Data and API
 

@@ -97,9 +97,23 @@ from the product (title, description, images, category suggestion, item specific
 | Etsy | Open API v3 listings + inventory | OAuth 2 (PKCE) | P5 | Listing fee per publish/renew is a cost to model in pricing. |
 | Google Merchant | Merchant API products, or a scheduled feed file | OAuth / service account | P5 | Free listings; feeds Woo items to Shopping. Reuses existing GMC-compliant descriptions. |
 | CSV export | file download per template | — | P5 | Mercari, Whatnot, Facebook Marketplace, Poshmark… where no open listing API exists. Quantity changes must be done by hand there; the app shows a "to update" list. |
+| Whatnot | seller tools / CSV | — | P5 | Live-show inventory. Use an API if Whatnot offers one to sellers, else CSV export and a sold-report import. Show sales post `sale` movements. |
+| TCGplayer | seller API (partners) or CSV | — | P5 | Card sellers. Quantities by condition and printing. |
+| COMC / hobbyDB marketplace | CSV / partner | — | P5+ | Consignment (COMC): items sent in become a `transfer_out` to that location, then sales. |
+| Show (in person) | built in | — | P4 | Show mode in the scanner. Its own sales channel, offline-first. |
 | Amazon | SP-API Listings Items + Orders | LWA OAuth, developer registration | P5+ | Heaviest approval; toys category may be gated. Matching to existing ASINs by UPC. |
 
 API details and fees must be checked against each platform's current docs when its phase starts.
+
+## Collectibles listing details
+
+- **Item specifics** come from the category template: eBay's die-cast and trading-card categories expect fields
+  such as Vehicle Make, Scale, Series, Card Number, Set, Graded, Grade and Professional Grader. The template maps its
+  fields to each channel's names.
+- **Photos matter more than for retail.** A product's listing photos are per unit for graded or one-of-a-kind items, or
+  a stock photo plus your own photos for common carded items.
+- **Titles** are built from a pattern for each template, e.g.
+  `{brand} {year} {casting} {variant} {series} {series#} {toy#}`, editable, and kept within each channel's limit.
 
 ## Screens
 

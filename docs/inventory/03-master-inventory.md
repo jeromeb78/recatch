@@ -40,10 +40,13 @@ create table public.products (
   brand         text,
   mpn           text,
   category      text,
-  condition     text not null default 'new'        -- new | new_damaged_pkg | used | graded | for_parts
-                check (condition in ('new','new_damaged_pkg','used','graded','for_parts')),
+  condition     text not null default 'new',       -- a value from the template's condition scale
   condition_note text,
-  attributes    jsonb not null default '{}',       -- scale, series, year, color, casting…
+  attributes    jsonb not null default '{}',       -- validated against the category template
+  template      text not null default 'generic',   -- category template key
+  variant       text,                              -- Treasure Hunt, Holo, Chase, error…
+  is_chase      boolean not null default false,
+  grade         jsonb,                             -- {grader, grade, cert} for graded products
   description   text,
   weight_oz     numeric(8,2), length_in numeric(6,2), width_in numeric(6,2), height_in numeric(6,2),
   serialized    boolean not null default false,
@@ -73,6 +76,32 @@ create table public.locations (
   unique (user_id, name)
 );
 
+-- Where stock came from when there is no store receipt: lots, trades, estates, shows.
+create table public.acquisitions (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null references auth.users (id) on delete cascade,
+  business_id uuid references public.businesses (id) on delete set null,
+  kind        text not null check (kind in ('receipt','lot','trade','show','estate','other')),
+  receipt_id  uuid references public.receipts (id) on delete set null,
+  source      text,                              -- "Saturday flea market", seller name
+  total_cost  numeric(12,2) not null,
+  allocation  text not null default 'by_value' check (allocation in ('equal','by_value','manual')),
+  acquired_on date not null,
+  note        text
+);
+
+-- One row per physical item for graded slabs and one-of-a-kind pieces.
+create table public.serial_units (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null references auth.users (id) on delete cascade,
+  product_id  uuid not null references public.products (id) on delete cascade,
+  serial      text,                              -- slab cert #, or your own tag
+  grader      text, grade text,
+  condition   text, photos text[],
+  unit_cost   numeric(12,2),
+  status      text not null default 'in_stock' check (status in ('in_stock','listed','sold','gone'))
+);
+
 create table public.stock_movements (
   id            uuid primary key default gen_random_uuid(),
   client_id     uuid unique,                       -- from the scanner queue: idempotent replays
@@ -84,6 +113,7 @@ create table public.stock_movements (
   quantity      numeric(12,3) not null,            -- signed: + in, − out
   unit_cost     numeric(12,4),                     -- receive only
   line_item_id  uuid references public.line_items (id) on delete set null,
+  acquisition_id uuid references public.acquisitions (id) on delete set null,
   sales_line_id uuid references public.sales_lines (id) on delete set null,
   serial_unit_id uuid,
   note          text,
@@ -111,6 +141,10 @@ Receive movements carry a `unit_cost`:
 1. If received from a receipt line ("Receive from receipt" button on a receipt), that line's landed unit cost.
 2. Else `products.cost_override`, then the existing chain in `web/src/lib/costs.ts` (SKU cost → store cost → receipts
    → product line).
+
+3. From a **lot**: the acquisition's total cost is split across its items. *By value* uses each item's estimated
+   price from module 5, so a $40 lot with one $25 chase car doesn't cost every car $0.80. You can see and adjust the
+   split before saving. When values change later, the split is not redone, so cost stays stable for taxes.
 
 Average cost = weighted average of receive movements still on hand (moving average). FIFO layers can be added later
 without schema changes since each receive carries its cost.
