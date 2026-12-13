@@ -75,11 +75,8 @@ camera frame / HID keystrokes
  decode ──▶ normalize ──▶ validate ──▶ dedupe ──▶ resolve (module 2) ──▶ confirm card ──▶ movement queued
 ```
 
-- **Decode, camera:**
-  - Use the browser's built-in `BarcodeDetector` where it exists (Chrome on Android).
-  - Elsewhere, including iPhone Safari, fall back to a ZXing WebAssembly decoder (about 1 MB, loaded only when the
-    scanner opens).
-  - The rear camera runs at 1280×720 with continuous focus, tap-to-focus, and a torch toggle when the camera has one.
+- **Decode, camera:** ZXing-C++ WebAssembly on every phone, with the browser's `BarcodeDetector` as a faster first
+  try where it exists (see [Camera first](#camera-first)).
 - **Decode, HID scanner:**
   - A hidden input with focus catches the scanner's keystrokes.
   - It treats a burst of at least 6 characters typed less than 30 ms apart, ending in Enter or Tab, as one scan.
