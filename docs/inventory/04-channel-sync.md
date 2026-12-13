@@ -105,6 +105,46 @@ from the product (title, description, images, category suggestion, item specific
 
 API details and fees must be checked against each platform's current docs when its phase starts.
 
+## Switching WooCommerce over
+
+The Woo store keeps running the whole time. Customers notice nothing.
+
+1. **Read/Write key.** Replace today's Read key (Settings → Sales). The app checks it can write before going on.
+2. **Opening balance.** *Build inventory from my store* (module 3) creates one product for each Woo product or
+   variation, matched by SKU. Its opening count is Woo's current stock, which you review and edit before saving. You
+   can also count the shelf with the scanner and use that instead. The difference between the two is shown so you can
+   see where Woo was wrong.
+3. **Link listings.** Each Woo product becomes a `channel_listing` with its Woo id. Woo products with no SKU, or with a
+   SKU used twice, are listed for you to fix first. They aren't synced until fixed.
+4. **Turn on stock management in Woo** for each linked product (`manage_stock = true`). The app sets this when it
+   pushes, so Woo shows the right in-stock / out-of-stock state and blocks sales past 0.
+5. **Cutover.** From this moment the app pushes `stock_quantity` to Woo on every change. A short read-only window,
+   about a minute, makes sure no order lands between the opening count and the first push. Orders placed in that
+   minute are pulled and applied in the usual way.
+6. **Prices** stay as they are in Woo until you approve recommendations (module 5). Titles and descriptions are not
+   overwritten unless you choose *Manage listing content here* for each product. JTC's existing SEO descriptions are
+   safe.
+
+Today's **Profit → Inventory on hand** estimate (bought − sold) stays for products without movements. Once a product
+has a count, its on-hand figure comes from the ledger.
+
+## When a channel's stock doesn't match
+
+Woo (and other channels) change their own stock when an order is placed, and people can still edit stock in Woo
+admin. Neither may change the truth here:
+
+- **Orders:** Woo lowers its own stock, the app pulls the order (webhook, else every 5 min), posts a `sale` movement and
+  pushes the new available quantity. That is the same number Woo already has, so nothing jumps.
+- **Manual edits in Woo admin, or any channel stock that differs from ours** with no order to explain it: the next
+  sync check (every 15 min, comparing each channel's stock with what was last pushed) finds it. The app **pushes
+  its own number back** and logs the mismatch in the sync problems inbox: *"Woo showed 5 for HW-0412, inventory has 3.
+  Reset to 3."* If you were the one who was right (you found 2 more in a tote), use **Adjust** or a count here, and it
+  goes to every channel.
+- **Oversell** (two channels sell the last unit before the push lands): the second order is flagged *Short*. The
+  app suggests cancelling or refunding it on that channel, or substituting stock. Stock never goes below 0 silently;
+  `available` can go negative only until you resolve the order.
+- The `sales_products.stock` that `sales-sync` already reads is what powers this check, so it needs no new Woo calls.
+
 ## Collectibles listing details
 
 - **Item specifics** come from the category template: eBay's die-cast and trading-card categories expect fields

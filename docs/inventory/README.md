@@ -78,6 +78,14 @@ and connect it to what already exists, rather than building a separate app.
 Each phase ends with tests (pure logic in `web/src/lib/*.ts` with Deno tests, like the existing `pnl`/`costs` code) and
 an update to the main README.
 
+## Decisions
+
+- **This app is the source of truth for inventory.** WooCommerce and every other platform and marketplace receive
+  stock (and, once approved, prices and listings) from it. Their own stock numbers are never used to change ours.
+  An order on a channel comes back as a sale movement here and is then sent out to every other channel. See
+  [Switching WooCommerce over](04-channel-sync.md#switching-woocommerce-over) and
+  [When a channel's stock doesn't match](04-channel-sync.md#when-a-channels-stock-doesnt-match).
+
 ## Open questions
 
 These change the design. Defaults in **bold** are what gets built if there is no answer.
@@ -88,9 +96,8 @@ These change the design. Defaults in **bold** are what gets built if there is no
 3. **Scanner hardware:** phone camera only, or also a Bluetooth/USB scanner? Default: **both**.
 4. **Data budget:** a paid UPC database and price guide (PriceCharting and similar), or free sources only at first?
    Default: **one paid UPC provider, plus eBay and your own sales**. Price guides are added in P6.
-5. **Is this app the master, or is WooCommerce?** Default: **this app is the master**; Woo is one channel.
-6. **Shared catalog:** offer the opt-in catalog shared between resellers from the start, or keep each account's data
+5. **Shared catalog:** offer the opt-in catalog shared between resellers from the start, or keep each account's data
    private until there are more users? Default: **private now, shared catalog in P6**.
-7. **Selling it to other resellers:** is a public sign-up with plans the goal (that changes onboarding, limits and
+6. **Selling it to other resellers:** is a public sign-up with plans the goal (that changes onboarding, limits and
    billing), or invite-only for now? Default: **invite-only**, with per-account limits ready for plans later.
-8. **Auto-publish:** should approved prices push automatically, or always ask first? Default: **always ask** at first.
+7. **Auto-publish:** should approved prices push automatically, or always ask first? Default: **always ask** at first.
