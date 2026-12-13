@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const FILES = ["pnl", "costs", "reconcile", "shipping", "writeoffs", "taxrules", "tax"];
+const FILES = ["pnl", "costs", "reconcile", "shipping", "writeoffs", "taxrules", "tax", "barcode", "lookup", "inventory"];
 const src = join(root, "web/src/lib");
 const out = join(root, "supabase/functions/_shared/profit");
 const check = process.argv.includes("--check");

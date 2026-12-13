@@ -104,6 +104,7 @@ supabase functions deploy sales-sync
 supabase functions deploy payments-sync
 supabase functions deploy shipping-sync
 supabase functions deploy mcp --no-verify-jwt
+supabase functions deploy product-lookup
 ```
 
 (`supabase functions deploy` with no name deploys all of them using the settings in `supabase/config.toml`.)
@@ -331,6 +332,33 @@ assignment, add the cards used for it (last 4 digits only) and the stores that a
   worked out per business, each with its own answers (home office, inventory counts, store distances). Each sole
   proprietorship files its own Schedule C. S-corps, partnerships and C-corps get a reminder that they file a different return.
 - Receipts can be filtered by business or "Not assigned", and Reports warns when receipts aren't assigned yet.
+
+## Inventory and barcode scanner
+
+**Inventory** (top bar, or **Stock** on the phone tab bar) is the master stock record for collectibles: WooCommerce and
+the other channels will follow it once channel sync is built (phase 2; design in `docs/inventory/`). Migration
+`inventory` adds category templates (die-cast, trading cards, sealed product, Funko, LEGO, comics, other), products,
+barcodes and other identifiers, locations, lots and an append-only stock ledger (`stock_movements`). On hand and
+average cost are views over the ledger; mistakes are fixed with an adjustment or a count, never by editing history.
+
+**Scan** (`/scan`) works with the phone camera, or with any USB or Bluetooth scanner that types like a keyboard,
+or by typing the code:
+
+- **Receive:** scan items into a batch, optionally as one lot with a total price split equally, by what each sells for,
+  or with some typed costs. The batch stays on the device until you save.
+- **Count:** scan a shelf or tote; saving sets each product's stock at that location to what you counted, and can set
+  unscanned items to 0.
+- **Look up** and **Buy check:** what is it, how many do you have, and is it worth buying at the asking price
+  (from your own sales, or your price; eBay's 13.25% + $0.30 fee as a starting assumption).
+
+Every scan goes through the `product-lookup` function: your own products first, then your receipts, a shared cache,
+then UPCitemdb. When one barcode is on several products (a Hot Wheels case mix) or shows chase signs, the scanner asks
+you to pick or to **Snap the card** so Claude can read the toy number; the barcode is then remembered for that product.
+Scans made offline are queued on the device and sent once, each with its own id, when the connection is back.
+
+Secrets for `product-lookup`: `UPCITEMDB_KEY` (optional; without it the free trial endpoint is used, about 100 lookups
+a day) and `LOOKUP_DAILY_LIMIT` (paid lookups and photo reads per account per day, default 300). Team members need the
+new **Inventory** permission: view to see stock, edit to scan and count.
 
 ## Profit: sales, cost of goods and inventory on hand
 
