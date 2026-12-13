@@ -31,6 +31,41 @@
 
 **Out (for now):** reading many barcodes at once in one frame, native iOS or Android apps, and RFID.
 
+## Camera first
+
+The phone camera is the main way to scan. USB and Bluetooth scanners are supported, but the camera path must be fast
+and reliable without them.
+
+- **One decoder everywhere.** A ZXing-C++ WebAssembly decoder is the default on every phone. Using one decoder gives
+  the same results on iPhone and Android, and reads UPC/EAN add-ons. The browser's built-in `BarcodeDetector` is used
+  only as a faster first try where it exists. The decoder loads when the app opens, so the first scan isn't slow.
+- **Reads glossy blisters and small cards:**
+  - It decodes the center region first, then the full frame.
+  - It tries several image sizes and inverted contrast.
+  - It reads continuously at about 10–15 frames a second.
+  - Focus is continuous, and you can tap to focus. The torch can stay on through a session.
+- **One-handed use:**
+  - The shutter-free scan area fills the top half of the screen.
+  - Controls sit within thumb reach at the bottom.
+  - A successful read gives a vibration (Android) and a sound (both), plus a green flash.
+  - Each scan card shows for about 1.5 s, then the camera is ready for the next one, with no tapping needed.
+- **Barcode + photo in one pass.** When the barcode is ambiguous or not found, the same camera view takes the photo
+  for Claude, without switching screens. Each read also keeps a still frame, so "snap the card" can often use the frame
+  just captured.
+- **Speed target:** under 1 s from pointing the camera to the confirm card for a product you already have, on a
+  mid-range phone.
+- **Testing:** a fixture set of real photos (blister cards, slabs, comics with add-ons, Funko boxes, low light, glare),
+  run through the decoder in CI. On-device checks on iPhone Safari (installed app) and Android Chrome before each
+  release.
+
+**USB and Bluetooth scanners (secondary):**
+- They work as keyboards. A Bluetooth scanner paired to the phone types into the scanner screen. On a desktop, a USB
+  scanner works the same way, for scanning at a desk.
+- **iPhone keyboard:** when a Bluetooth scanner is connected, iOS hides the on-screen keyboard. The scanner screen
+  shows a "Type code" button that briefly disconnects focus so you can still type.
+- **Prefix and suffix:** the scanner should send Enter after each code (most do by default). Settings → Phone shows a
+  scan-to-configure barcode for common scanners, plus a test box that confirms the scanner is being read.
+
 ## How scanning works
 
 ```

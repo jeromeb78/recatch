@@ -86,6 +86,10 @@ an update to the main README.
   [Switching WooCommerce over](04-channel-sync.md#switching-woocommerce-over) and
   [When a channel's stock doesn't match](04-channel-sync.md#when-a-channels-stock-doesnt-match).
 
+- **Scanning is phone-camera first.** The scanner is built and tested around the phone camera, iPhone and Android.
+  USB and Bluetooth scanners also work everywhere the app runs, for volume sessions and desktop use. See
+  [Camera first](01-scanner.md#camera-first).
+
 ## Open questions
 
 These change the design. Defaults in **bold** are what gets built if there is no answer.
@@ -93,11 +97,10 @@ These change the design. Defaults in **bold** are what gets built if there is no
 1. **Which categories first?** Default: **die-cast (JTC)**, then trading cards, then Funko/LEGO/comics.
 2. **Which marketplaces, in what order?** Default: **WooCommerce → eBay → Whatnot/Mercari (CSV first) → TCGplayer/COMC
    → Shopify/Etsy → Amazon.**
-3. **Scanner hardware:** phone camera only, or also a Bluetooth/USB scanner? Default: **both**.
-4. **Data budget:** a paid UPC database and price guide (PriceCharting and similar), or free sources only at first?
+3. **Data budget:** a paid UPC database and price guide (PriceCharting and similar), or free sources only at first?
    Default: **one paid UPC provider, plus eBay and your own sales**. Price guides are added in P6.
-5. **Shared catalog:** offer the opt-in catalog shared between resellers from the start, or keep each account's data
+4. **Shared catalog:** offer the opt-in catalog shared between resellers from the start, or keep each account's data
    private until there are more users? Default: **private now, shared catalog in P6**.
-6. **Selling it to other resellers:** is a public sign-up with plans the goal (that changes onboarding, limits and
+5. **Selling it to other resellers:** is a public sign-up with plans the goal (that changes onboarding, limits and
    billing), or invite-only for now? Default: **invite-only**, with per-account limits ready for plans later.
-7. **Auto-publish:** should approved prices push automatically, or always ask first? Default: **always ask** at first.
+6. **Auto-publish:** should approved prices push automatically, or always ask first? Default: **always ask** at first.
