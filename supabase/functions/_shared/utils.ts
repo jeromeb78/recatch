@@ -87,7 +87,7 @@ const LEVEL_RANK: Record<string, number> = { none: 0, view: 1, edit: 2 };
 export async function accountFor(
   caller: Caller,
   account: unknown,
-  area: "receipts" | "reports" | "settings" | "team",
+  area: "receipts" | "reports" | "settings" | "team" | "inventory",
   level: "view" | "edit",
 ): Promise<string | null> {
   if (account == null || account === "" || account === caller.id) return caller.id;

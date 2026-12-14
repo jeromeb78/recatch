@@ -3,7 +3,7 @@ import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import { useReviewCount } from "./lib/useReviewCount";
-import { CameraIcon, CheckIcon, HomeIcon, ReceiptIcon, SettingsIcon, UploadIcon } from "./components/Icons";
+import { BoxIcon, CameraIcon, CheckIcon, HomeIcon, ReceiptIcon, ScanIcon, SettingsIcon, UploadIcon } from "./components/Icons";
 import Auth from "./pages/Auth";
 import ResetPassword from "./pages/ResetPassword";
 import Welcome from "./pages/Welcome";
@@ -15,6 +15,9 @@ import Reports from "./pages/Reports";
 import Add from "./pages/Add";
 import Import from "./pages/Import";
 import Settings from "./pages/Settings";
+import Inventory from "./pages/Inventory";
+import ProductPage from "./pages/Product";
+import Scan from "./pages/Scan";
 import OAuthConsent from "./pages/OAuthConsent";
 import Privacy from "./pages/Privacy";
 import Invite from "./pages/Invite";
@@ -129,8 +132,10 @@ function Shell({ userId, email }: { userId: string; email: string }) {
           {can("receipts") && <NavLink to="/receipts">Receipts</NavLink>}
           {can("receipts", "edit") && <NavLink to="/review">Review{badge}</NavLink>}
           {can("reports") && <NavLink to="/reports">Reports</NavLink>}
+          {can("inventory") && <NavLink to="/inventory">Inventory</NavLink>}
           <NavLink to="/settings">Settings</NavLink>
           {can("receipts", "edit") && <NavLink to="/add" className="snap-pill"><CameraIcon size={18} />Snap</NavLink>}
+          {can("inventory", "edit") && <NavLink to="/scan" className="import-pill"><ScanIcon size={18} />Scan</NavLink>}
           {can("receipts", "edit") && <NavLink to="/import" className="import-pill"><UploadIcon size={18} />Import</NavLink>}
         </nav>
       </header>
@@ -153,6 +158,9 @@ function Shell({ userId, email }: { userId: string; email: string }) {
           <Route path="/reports" element={<Allowed area="reports"><Reports /></Allowed>} />
           <Route path="/add" element={<Allowed area="receipts" level="edit"><Add /></Allowed>} />
           <Route path="/import" element={<Allowed area="receipts" level="edit"><Import /></Allowed>} />
+          <Route path="/inventory" element={<Allowed area="inventory"><Inventory /></Allowed>} />
+          <Route path="/inventory/:id" element={<Allowed area="inventory"><ProductPage /></Allowed>} />
+          <Route path="/scan" element={<Allowed area="inventory" level="edit"><Scan /></Allowed>} />
           <Route path="/settings" element={<Settings userId={userId} email={email} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
@@ -162,6 +170,7 @@ function Shell({ userId, email }: { userId: string; email: string }) {
         <NavLink to="/" end><HomeIcon />Home</NavLink>
         {can("receipts") && <NavLink to="/receipts"><ReceiptIcon />Receipts</NavLink>}
         {can("receipts", "edit") && <NavLink to="/add" className="snap" aria-label="Snap a receipt"><CameraIcon /></NavLink>}
+        {can("inventory") && <NavLink to="/inventory"><BoxIcon />Stock</NavLink>}
         {can("receipts", "edit") && <NavLink to="/import"><UploadIcon />Import</NavLink>}
         {can("receipts", "edit") && <NavLink to="/review"><CheckIcon />Review{badge}</NavLink>}
         <NavLink to="/settings"><SettingsIcon />Settings</NavLink>
