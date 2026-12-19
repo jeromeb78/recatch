@@ -360,6 +360,15 @@ Secrets for `product-lookup`: `UPCITEMDB_KEY` (optional; without it the free tri
 a day) and `LOOKUP_DAILY_LIMIT` (paid lookups and photo reads per account per day, default 300). Team members need the
 new **Inventory** permission: view to see stock, edit to scan and count.
 
+**Import from Woo** (`/inventory/import`) builds the inventory from a connected WooCommerce store without changing the
+store. The `woo-catalog` function reads every product and variation (50 a page), maps each to the seven details
+(brand, MPN, year, collection and series from WooCommerce's own fields and the Google Listings and JTC schema fields),
+and the app shows the plan: new products, products you already have (same SKU: linked, blanks filled in) and ones that
+need a look. Woo products with no SKU get one made up, and a SKU Woo uses on several products gets `-2`, `-3`… here,
+with Woo's SKU kept as a store SKU. Woo's stock becomes the opening stock (a receive at Woo's cost of goods when it has
+one, else a count). Each Woo product is linked to its product in `channel_listings` (migration `channel_listings`),
+so running the import again skips what's already in. Nothing is pushed back to Woo until the store is switched over.
+
 ## Profit: sales, cost of goods and inventory on hand
 
 Connect where you sell in **Settings → Sales** and **Reports → Profit** shows what you actually make, built from your receipts.

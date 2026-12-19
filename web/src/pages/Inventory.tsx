@@ -75,6 +75,7 @@ export default function Inventory() {
         <div className="row-wrap">
           {canEdit && <Link to="/scan" className="btn primary"><CameraIcon size={18} />Scan</Link>}
           {canEdit && <button className="btn" onClick={() => setAdding(true)}>Add product</button>}
+          {canEdit && <Link to="/inventory/import" className="btn">Import from Woo</Link>}
           <button className="btn" onClick={exportCsv} disabled={!rows.length}><DownloadIcon size={16} />CSV</button>
         </div>
       </div>
@@ -110,7 +111,7 @@ export default function Inventory() {
         {!products ? <p className="muted pad">Loading…</p> : rows.length === 0 ? (
           <div className="empty pad">
             {products.length === 0
-              ? <p>No products yet. {canEdit ? <>Scan your first item with <Link to="/scan">Scan</Link>, or add one by hand.</> : "Nothing has been added to this account yet."}</p>
+              ? <p>No products yet. {canEdit ? <><Link to="/inventory/import">Import your WooCommerce products</Link>, scan your first item with <Link to="/scan">Scan</Link>, or add one by hand.</> : "Nothing has been added to this account yet."}</p>
               : <p className="muted">Nothing matches. Try “All”.</p>}
           </div>
         ) : (
