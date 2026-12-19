@@ -18,7 +18,8 @@ export async function wooGet(base: string, path: string, key: string, secret: st
     }
     let res: Response;
     try {
-      res = await fetch(url, {
+      // url is a URL object whose host was checked just above (every resolved address public).
+      res = await fetch(url.href, {
         headers: { Authorization: wooAuthHeader(key, secret), Accept: "application/json", "User-Agent": "ReceiptCatcher/1.0" },
         redirect: "manual",
         signal: AbortSignal.timeout(25000),
