@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useAccount } from "../lib/account";
 import { money, shortDate } from "../lib/format";
-import { MOVEMENT_LABEL, daysSince, type MovementKind } from "../lib/inventory";
+import { ATTRIBUTE_CORE_KEYS, MOVEMENT_LABEL, daysSince, manufacturerFor, normalizeYear, type MovementKind } from "../lib/inventory";
+import CoreDetails from "../components/CoreDetails";
 import { displayGtin, parseScan } from "../lib/barcode";
 import {
   addIdentifiers, loadLocations, loadProduct, loadTemplates, receiptLinesForSku, recordMovement, updateProduct,
@@ -22,7 +23,8 @@ export default function ProductPage() {
   const [d, setD] = useState<Loaded | null>(null);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
-  const [editing, setEditing] = useState(false);
+  const [params] = useSearchParams();
+  const [editing, setEditing] = useState(params.get("edit") === "1");
   const [action, setAction] = useState<Action | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [receipts, setReceipts] = useState<Awaited<ReturnType<typeof receiptLinesForSku>> | null>(null);
@@ -60,6 +62,7 @@ export default function ProductPage() {
         <div className="card kpi"><span className="eyebrow">Price</span><b className="big-number sm">{p.list_price != null ? money(p.list_price) : "—"}</b><span className="muted small">{p.list_price != null && cost != null ? `${money(p.list_price - cost)} over cost, before fees` : "not priced yet"}</span></div>
       </div>
 
+      {!editing && <section className="card"><h2>Details</h2><CoreDetails item={p} />{canEdit && <button className="btn sm" onClick={() => setEditing(true)}>Edit details</button>}</section>}
       {editing && <EditCard p={p} tpl={tpl} onDone={() => { setEditing(false); reload(); }} onError={setErr} />}
 
       <div className="grid2 top">
@@ -226,7 +229,8 @@ function EditCard({ p, tpl, onDone, onError }: {
         title: f.title.trim(), sku: f.sku.trim(), brand: f.brand.trim() || null, mpn: f.mpn.trim() || null, variant: f.variant.trim() || null,
         is_chase: f.is_chase, condition: f.condition || null, condition_note: f.condition_note.trim() || null,
         list_price: f.list_price ? Number(f.list_price) : null, cost_override: f.cost_override ? Number(f.cost_override) : null,
-        attributes: f.attributes,
+        attributes: Object.fromEntries(Object.entries({ ...f.attributes, year: normalizeYear(f.attributes.year) || (f.attributes.year ?? "").trim() })
+          .map(([k, v]) => [k, (v ?? "").trim()]).filter(([, v]) => v)),
       });
       if (f.mpn.trim() && f.mpn.trim() !== p.mpn) await addIdentifiers(p.id, [{ kind: "mpn", value: f.mpn.trim() }]);
       onDone();
@@ -244,8 +248,11 @@ function EditCard({ p, tpl, onDone, onError }: {
         <div className="grid2">
           <label className="field">Name<input value={f.title} onChange={(e) => set({ title: e.target.value })} required /></label>
           <label className="field">SKU<input value={f.sku} onChange={(e) => set({ sku: e.target.value })} required /></label>
-          <label className="field">Brand<input value={f.brand} onChange={(e) => set({ brand: e.target.value })} /></label>
-          <label className="field">{tpl?.id_label ?? "Toy # / MPN"}<input value={f.mpn} onChange={(e) => set({ mpn: e.target.value })} /></label>
+          <label className={`field${f.brand ? "" : " missing"}`}>Brand<input value={f.brand} onChange={(e) => set({ brand: e.target.value, attributes: !f.attributes.manufacturer && manufacturerFor(e.target.value) ? { ...f.attributes, manufacturer: manufacturerFor(e.target.value) } : f.attributes })} placeholder="e.g. Hot Wheels" /></label>
+          {([["manufacturer", "Manufacturer", "e.g. Mattel"], ["collection", "Collection", "e.g. Mainline, Car Culture"], ["series", "Series", "e.g. HW J-Imports"], ["year", "Year", "e.g. 2024"]] as const).map(([k, label, hint]) => (
+            <label key={k} className={`field${f.attributes[k] ? "" : " missing"}`}>{label}<input value={f.attributes[k] ?? ""} placeholder={hint} inputMode={k === "year" ? "numeric" : undefined} onChange={(e) => set({ attributes: { ...f.attributes, [k]: e.target.value } })} /></label>
+          ))}
+          <label className={`field${f.mpn ? "" : " missing"}`}>MPN / {tpl?.id_label ?? "toy #"}<input value={f.mpn} onChange={(e) => set({ mpn: e.target.value })} placeholder="e.g. HKG47" /></label>
           <label className="field">Variant<input value={f.variant} onChange={(e) => set({ variant: e.target.value })} placeholder="e.g. Treasure Hunt" /></label>
           <label className="field">Condition
             <select value={f.condition} onChange={(e) => set({ condition: e.target.value })}>
@@ -255,7 +262,7 @@ function EditCard({ p, tpl, onDone, onError }: {
           </label>
           <label className="field">Price<input inputMode="decimal" value={f.list_price} onChange={(e) => set({ list_price: e.target.value })} placeholder="0.00" /></label>
           <label className="field">Unit cost (override)<input inputMode="decimal" value={f.cost_override} onChange={(e) => set({ cost_override: e.target.value })} placeholder="blank = average paid" /></label>
-          {(tpl?.fields ?? []).map((fd) => (
+          {(tpl?.fields ?? []).filter((fd) => !(ATTRIBUTE_CORE_KEYS as readonly string[]).includes(fd.key)).map((fd) => (
             <label key={fd.key} className="field">{fd.label}<input value={f.attributes[fd.key] ?? ""} onChange={(e) => set({ attributes: { ...f.attributes, [fd.key]: e.target.value } })} /></label>
           ))}
         </div>
