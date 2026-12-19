@@ -369,6 +369,14 @@ with Woo's SKU kept as a store SKU. Woo's stock becomes the opening stock (a rec
 one, else a count). Each Woo product is linked to its product in `channel_listings` (migration `channel_listings`),
 so running the import again skips what's already in. Nothing is pushed back to Woo until the store is switched over.
 
+**Store sync** (`/inventory/sync`) switches a WooCommerce store over so this app's stock is what the store shows. It
+needs a *Read/Write* key (the page checks the saved key and can replace it; that needs Sales edit too). Switching over
+reads the store's stock once: products not yet worked on here take the store's number, products already scanned or
+counted here keep theirs. From then on the `channel-sync` function brings store orders in as sales (cancellations put
+the stock back) and sends changed stock to the store, turning on Woo's stock tracking for each product. The app asks
+for a push a few seconds after each stock change; differences, oversells and refused updates are listed on the page.
+Prices, titles and descriptions in the store aren't changed. Details: `docs/inventory/04-channel-sync.md`.
+
 ## Profit: sales, cost of goods and inventory on hand
 
 Connect where you sell in **Settings → Sales** and **Reports → Profit** shows what you actually make, built from your receipts.

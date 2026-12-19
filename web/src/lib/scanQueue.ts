@@ -2,6 +2,7 @@
 // it once (stock_movements.client_id is unique), so sending again after a lost connection never double-counts.
 // Kept in IndexedDB until the server has it. Nothing else about the account is stored on the device.
 import { supabase } from "./supabase";
+import { nudgeChannelSync } from "./channelSync";
 
 export interface QueuedMovement {
   client_id: string;
@@ -67,6 +68,7 @@ export async function flushQueue(userId: string): Promise<{ sent: number; waitin
       await queuePut({ ...m, status: "failed", error: error.message });
     }
   }
+  if (sent) nudgeChannelSync();
   const left = (await queueAll()).filter((m) => m.user_id === userId);
   return { sent, waiting: left.filter((m) => m.status === "queued").length, failed };
 }
