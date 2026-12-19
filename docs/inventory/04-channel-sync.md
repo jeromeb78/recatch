@@ -114,8 +114,11 @@ The Woo store keeps running the whole time. Customers notice nothing.
    variation, matched by SKU. Its opening count is Woo's current stock, which you review and edit before saving. You
    can also count the shelf with the scanner and use that instead. The difference between the two is shown so you can
    see where Woo was wrong.
-3. **Link listings.** Each Woo product becomes a `channel_listing` with its Woo id. Woo products with no SKU, or with a
-   SKU used twice, are listed for you to fix first. They aren't synced until fixed.
+3. **Link listings.** Each Woo product becomes a `channel_listing` with its Woo id, so the link doesn't depend on the
+   SKU. Woo products with no SKU get one made up here (brand + toy #), and a SKU Woo uses on several products gets
+   `-2`, `-3`… here; both are flagged *Need a look* in the review and can be edited before importing. *(Built: the
+   `woo-catalog` function, `/inventory/import`, migration `channel_listings`. Listings have `sync_enabled = false`
+   until cutover.)*
 4. **Turn on stock management in Woo** for each linked product (`manage_stock = true`). The app sets this when it
    pushes, so Woo shows the right in-stock / out-of-stock state and blocks sales past 0.
 5. **Cutover.** From this moment the app pushes `stock_quantity` to Woo on every change. A short read-only window,

@@ -46,3 +46,6 @@ verify_jwt = false
 
 [functions.product-lookup]
 verify_jwt = true
+
+[functions.woo-catalog]
+verify_jwt = true

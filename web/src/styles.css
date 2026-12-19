@@ -815,3 +815,10 @@ ul.plain { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-di
 .core-details dt { font-size: 12px; color: var(--muted); }
 .core-details dd { margin: 2px 0 0; font-weight: 500; }
 .core-details .missing dd { font-weight: 400; }
+
+/* WooCommerce import */
+.inline-check { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+input.invalid { border-color: var(--danger); color: var(--danger); }
+.read-progress { width: 100%; height: 6px; accent-color: var(--accent); }
+.sticky-actions { position: sticky; bottom: 0; background: var(--bg); padding: 12px 0; z-index: 2; }
+.woo-table td:nth-child(2) { min-width: 240px; }
