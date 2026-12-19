@@ -4,6 +4,7 @@
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { bytesToBase64, env, UserError } from "./utils.ts";
 import type { Candidate } from "./profit/lookup.ts";
+import { normalizeYear } from "./profit/inventory.ts";
 
 export interface Template {
   key: string;
@@ -18,6 +19,10 @@ export interface PhotoRead {
   is_collectible: boolean;
   template: string;
   brand: string;
+  manufacturer: string;
+  collection: string;
+  series: string;
+  year: string;
   title: string;
   mpn: string;
   variant: string;
@@ -39,13 +44,26 @@ function schema(templates: Template[]) {
     type: "object",
     additionalProperties: false,
     required: [
-      "is_collectible", "template", "brand", "title", "mpn", "variant", "is_chase", "chase_signals", "condition",
+      "is_collectible", "template", "brand", "manufacturer", "collection", "series", "year", "title", "mpn", "variant", "is_chase", "chase_signals", "condition",
       "grader", "grade", "cert", "attributes", "confidence", "notes",
     ],
     properties: {
       is_collectible: { type: "boolean", description: "False if the photo shows no product (a receipt, a shelf, a blur)." },
       template: { type: "string", enum: templates.map((t) => t.key) },
       brand: { type: "string", description: "Brand as printed, e.g. Hot Wheels, Matchbox, Pokémon, Funko. \"\" if unreadable." },
+      manufacturer: {
+        type: "string",
+        description: "Company that makes it, as printed in the legal line or logo (e.g. Mattel for Hot Wheels and Matchbox, Funko, The LEGO Group). \"\" if not printed or clear.",
+      },
+      collection: {
+        type: "string",
+        description: "Product line or collection within the brand as printed, e.g. Mainline, Car Culture, Premium, Boulevard, Team Transport, Pop! Animation, Scarlet & Violet. \"\" if not shown.",
+      },
+      series: {
+        type: "string",
+        description: "Series name and number as printed, e.g. \"HW J-Imports 3/10\", \"Jay Leno's Garage\". \"\" if not shown.",
+      },
+      year: { type: "string", description: "Four-digit year printed on the package (copyright or series year), else \"\". Never guess." },
       title: {
         type: "string",
         description: "Short product name a collector would search for, e.g. \"'71 Datsun 510\", \"Charizard ex 125/197\". No brand prefix, no condition.",
@@ -83,6 +101,7 @@ function system(templates: Template[]): string {
   ).join("\n");
   return `You identify collectibles for a reseller from photos of the item in its packaging (front or back of a card, a box, a graded slab).
 Read only what is printed or clearly visible. Never guess a number you can't read: leave it "".
+The reseller needs, for every item: name, brand, manufacturer, collection, series, year and MPN (the printed product number). Fill each one you can read; leave the rest "" so the reseller is asked for them.
 Many die-cast cases print one UPC on every car, so the toy number printed small on the card (front or back) is what identifies the exact car: look for it carefully.
 Chase variants are worth many times the common version. Report every visible chase sign, but set is_chase only when the signs are clear.
 
@@ -146,10 +165,17 @@ export function photoCandidate(r: PhotoRead, gtin: string | null): Candidate | n
     chaseSignals: r.chase_signals.filter((x) => x.trim()).slice(0, 6),
     condition: s(r.condition),
     grade: r.grader.trim() && r.grade.trim() ? { grader: r.grader.trim(), grade: r.grade.trim(), cert: r.cert.trim() } : null,
-    attributes: Object.fromEntries(r.attributes.filter((a) => a.key && a.value).map((a) => [a.key.slice(0, 40), a.value.slice(0, 120)])),
+    attributes: {
+      ...Object.fromEntries(r.attributes.filter((a) => a.key && a.value).map((a) => [a.key.slice(0, 40), a.value.slice(0, 120)])),
+      ...Object.fromEntries(
+        ([["manufacturer", r.manufacturer], ["collection", r.collection], ["series", r.series], ["year", normalizeYear(r.year)]] as const)
+          .filter(([, v]) => v && v.trim()).map(([k, v]) => [k, v.trim().slice(0, 120)]),
+      ),
+    },
     sources: {},
     confidence: Math.max(0, Math.min(1, r.confidence)),
   };
   for (const f of ["title", "brand", "mpn", "template", "variant", "condition"] as const) if (c[f]) c.sources[f] = "claude";
+  for (const k of ["manufacturer", "collection", "series", "year"]) if (c.attributes?.[k]) c.sources[k] = "claude";
   return c;
 }

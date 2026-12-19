@@ -13,6 +13,8 @@ import {
   type Location, type LookupResponse, type Product, type Template,
 } from "../lib/inventoryData";
 import ProductForm from "../components/ProductForm";
+import CoreDetails from "../components/CoreDetails";
+import { CORE_FIELDS, coreValues, missingCore } from "../lib/inventory";
 import { CameraIcon, CloseIcon } from "../components/Icons";
 
 type Mode = "receive" | "count" | "lookup" | "buy";
@@ -69,6 +71,8 @@ export default function Scan() {
   const [ask, setAsk] = useState("");
   const [buyInfo, setBuyInfo] = useState<{ salePrice: number | null; basis: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  // A known item that was added but is missing some of the seven details.
+  const [needsInfo, setNeedsInfo] = useState<{ id: string; title: string; missing: string[] } | null>(null);
 
   const video = useRef<HTMLVideoElement>(null);
   const session = useRef<CameraSession | null>(null);
@@ -145,6 +149,8 @@ export default function Scan() {
       feedback(true);
       setCur(null);
       setMsg(`Added ${prod.title}${prod.variant ? ` · ${prod.variant}` : ""}`);
+      const missing = missingCore(coreValues(p ?? c));
+      setNeedsInfo(missing.length ? { id: prod.id, title: prod.title, missing: missing.map((k) => CORE_FIELDS.find((f) => f.key === k)!.label) } : null);
     } else {
       setCur((x) => (x ? { ...x, res: x.res ? { ...x.res, candidates: [c], ambiguous: false, needsConfirm: false } : x.res } : x));
       if (mode === "buy") loadBuyInfo(c);
@@ -166,6 +172,7 @@ export default function Scan() {
     if (!repeat.current.accept(code, performance.now())) return;
     const parsed = parseScan(code);
     setMsg(null);
+    setNeedsInfo(null);
     setBuyInfo(null);
     if (parsed.badCheckDigit) {
       feedback(false);
@@ -182,7 +189,11 @@ export default function Scan() {
       }
       const own = res.candidates.filter((c) => c.productId);
       const auto = own.length === 1 && !res.ambiguous && !res.needsConfirm && res.candidates.length >= 1 && res.candidates[0].productId;
-      setCur((x) => x && { ...x, res, busy: false });
+      // Not in your inventory and at most one outside match: go straight to the form, filled with what's known.
+      const creating = !own.length && res.candidates.length <= 1 && !res.needsConfirm
+        ? res.candidates[0] ?? { title: "", gtin: parsed.gtin, sources: {}, confidence: 0 }
+        : null;
+      setCur((x) => x && { ...x, res, busy: false, creating });
       if (auto) await choose(res.candidates[0], parsed.gtin);
       else feedback(res.candidates.length > 0);
       if (mode === "buy" && res.candidates.length === 1) loadBuyInfo(res.candidates[0]);
@@ -232,6 +243,16 @@ export default function Scan() {
   }
   useEffect(() => () => session.current?.stop(), []);
 
+  /** Photo of the card → what Claude read (for the form's "Snap the card"). */
+  async function readCardPhoto(): Promise<Candidate | null> {
+    const blob = (session.current && await session.current.snapshot()) || await pickPhoto();
+    if (!blob) return null;
+    const res = await lookup({ code: cur?.code && cur.code !== "photo" ? cur.code : undefined, photos: [{ mime: blob.type || "image/jpeg", data: await blobToBase64(blob) }] });
+    if (res.error) throw new Error(res.error);
+    if (res.quotaHit) throw new Error("Today's limit for photo reads is used up. Type the details in.");
+    return res.candidates.find((c) => Object.values(c.sources).includes("claude")) ?? null;
+  }
+
   async function snapCard() {
     let blob: Blob | null = null;
     if (session.current) blob = await session.current.snapshot();
@@ -245,7 +266,11 @@ export default function Scan() {
       const data = await blobToBase64(blob);
       const res = await lookup({ code: cur?.code && cur.code !== "photo" ? cur.code : undefined, photos: [{ mime: blob.type || "image/jpeg", data }] });
       if (res.error) throw new Error(res.error);
-      setCur((x) => x && { ...x, res, busy: false });
+      const own = res.candidates.filter((c) => c.productId);
+      const creating = !own.length && res.candidates.length <= 1 && !res.needsConfirm
+        ? res.candidates[0] ?? { title: "", gtin, sources: {}, confidence: 0 }
+        : null;
+      setCur((x) => x && { ...x, res, busy: false, creating });
       feedback(res.candidates.length > 0);
     } catch (e) {
       setCur((x) => x && { ...x, busy: false, error: (e as Error).message });
@@ -407,6 +432,12 @@ export default function Scan() {
       </section>
 
       {msg && <div className="banner ok" role="status">{msg}</div>}
+      {needsInfo && (
+        <div className="banner warn row-between" role="status">
+          <span>{needsInfo.title} is missing {needsInfo.missing.join(", ")}.</span>
+          <Link className="btn sm" to={`/inventory/${needsInfo.id}?edit=1`}>Fill in</Link>
+        </div>
+      )}
 
       {cur && (
         <section className="card scan-result" aria-live="polite">
@@ -419,7 +450,8 @@ export default function Scan() {
           {res?.note && <p className="muted small">{res.note}</p>}
 
           {cur.creating ? (
-            <ProductForm templates={templates} candidate={cur.creating} gtin={cur.gtin} takenSkus={takenSkus}
+            <ProductForm key={cur.code} templates={templates} candidate={cur.creating} gtin={cur.gtin} takenSkus={takenSkus}
+              onSnap={readCardPhoto}
               onCancel={() => setCur((x) => x && { ...x, creating: null })}
               onSaved={(p) => {
                 setProducts((ps) => [p, ...ps]);
@@ -453,7 +485,7 @@ export default function Scan() {
                       <div className="grow">
                         <b>{c.title}</b>
                         {c.isChase && <span className="pill warn">{c.variant || "Chase"}</span>}
-                        <div className="muted small">{[c.brand, c.mpn, c.attributes?.series, c.condition, p?.sku ?? c.sku].filter(Boolean).join(" · ")}</div>
+                        <div className="muted small">{[c.brand, c.attributes?.collection, c.attributes?.series, c.attributes?.year, c.mpn, c.condition, p?.sku ?? c.sku].filter(Boolean).join(" · ")}</div>
                         <div className="small">
                           {c.productId ? <>You have <b>{have}</b>{p?.list_price != null && <> · priced {money(p.list_price)}</>}</> : <span className="muted">New to your inventory</span>}
                           {c.unitCost != null && <> · cost {money(c.unitCost)}</>}
@@ -470,6 +502,10 @@ export default function Scan() {
                 })}
               </ul>
             </>
+          )}
+
+          {(mode === "lookup" || mode === "buy") && single?.productId && !cur.creating && (
+            <CoreDetails item={productById.get(single.productId) ?? single} productId={single.productId} />
           )}
 
           {mode === "buy" && single && !cur.creating && (

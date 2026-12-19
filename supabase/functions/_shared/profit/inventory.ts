@@ -192,3 +192,65 @@ export function daysSince(iso: string | null | undefined, now = new Date()): num
   if (Number.isNaN(t)) return null;
   return Math.max(0, Math.floor((now.getTime() - t) / 86_400_000));
 }
+
+/* ---------- the seven details shown after every scan ---------- */
+
+export type CoreKey = "title" | "brand" | "manufacturer" | "collection" | "series" | "year" | "mpn";
+
+/** Shown in this order after a scan. title, brand and mpn are product columns; the rest live in products.attributes. */
+export const CORE_FIELDS: { key: CoreKey; label: string; hint: string }[] = [
+  { key: "title", label: "Item name", hint: "e.g. '71 Datsun 510" },
+  { key: "brand", label: "Brand", hint: "e.g. Hot Wheels" },
+  { key: "manufacturer", label: "Manufacturer", hint: "e.g. Mattel" },
+  { key: "collection", label: "Collection", hint: "e.g. Mainline, Car Culture" },
+  { key: "series", label: "Series", hint: "e.g. HW J-Imports" },
+  { key: "year", label: "Year", hint: "e.g. 2024" },
+  { key: "mpn", label: "MPN / toy #", hint: "e.g. HKG47" },
+];
+
+export const ATTRIBUTE_CORE_KEYS = ["manufacturer", "collection", "series", "year"] as const;
+
+export type CoreValues = Record<CoreKey, string>;
+
+/** The seven details of a product or lookup candidate, "" where unknown. */
+export function coreValues(p: { title?: string | null; brand?: string | null; mpn?: string | null; attributes?: Record<string, string> | null }): CoreValues {
+  const a = p.attributes ?? {};
+  const v = (s: string | null | undefined) => (s ?? "").trim();
+  return {
+    title: v(p.title), brand: v(p.brand), mpn: v(p.mpn),
+    manufacturer: v(a.manufacturer), collection: v(a.collection), series: v(a.series), year: v(a.year),
+  };
+}
+
+/** Which of the seven are still blank, in display order. */
+export function missingCore(values: CoreValues): CoreKey[] {
+  return CORE_FIELDS.map((f) => f.key).filter((k) => !values[k]);
+}
+
+const MAKERS: [RegExp, string][] = [
+  [/hot ?wheels|matchbox|mattel|barbie/i, "Mattel"],
+  [/greenlight/i, "GreenLight Collectibles"],
+  [/johnny lightning|racing champions|auto ?world|\bm2\b/i, ""], // several owners over the years: ask
+  [/mini ?gt/i, "TSM Model"],
+  [/funko/i, "Funko"],
+  [/lego/i, "The LEGO Group"],
+  [/maisto/i, "May Cheong Group"],
+  [/jada/i, "Jada Toys"],
+  [/majorette/i, "Majorette"],
+  [/tomica|takara/i, "Takara Tomy"],
+];
+
+/** A brand's usual manufacturer, or "" when it isn't certain (the user is asked instead). */
+export function manufacturerFor(brand: string | null | undefined): string {
+  if (!brand?.trim()) return "";
+  for (const [re, maker] of MAKERS) if (re.test(brand)) return maker;
+  return "";
+}
+
+/** A year as printed (2024, '24, ©2024) → "2024", or "" when it isn't a plausible year. */
+export function normalizeYear(s: string | null | undefined, now = new Date()): string {
+  const m = (s ?? "").match(/(?:19|20)\d{2}/);
+  if (!m) return "";
+  const y = Number(m[0]);
+  return y >= 1950 && y <= now.getFullYear() + 1 ? String(y) : "";
+}

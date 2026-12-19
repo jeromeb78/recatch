@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { allocateLot, buyCheck, countVariance, daysSince, suggestSku } from "../src/lib/inventory.ts";
+import { allocateLot, buyCheck, coreValues, countVariance, daysSince, manufacturerFor, missingCore, normalizeYear, suggestSku } from "../src/lib/inventory.ts";
 import { fromUpcItemDb, guessTemplate, mergeCandidates, type Candidate } from "../src/lib/lookup.ts";
 
 const lineTotal = (m: Map<string, number>, items: { key: string; quantity: number }[]) =>
@@ -100,4 +100,28 @@ Deno.test("UPC database items and template guesses", () => {
   assertEquals(guessTemplate("Pokémon Scarlet & Violet Booster Box"), "tcg_sealed");
   assertEquals(guessTemplate("Funko Pop! Batman"), "funko");
   assertEquals(guessTemplate("Desk lamp"), "generic");
+});
+
+Deno.test("coreValues reads columns and attributes, missingCore lists blanks in order", () => {
+  const v = coreValues({ title: " '71 Datsun 510 ", brand: "Hot Wheels", mpn: null, attributes: { series: "HW J-Imports", year: "2024" } });
+  assertEquals(v.title, "'71 Datsun 510");
+  assertEquals(missingCore(v), ["manufacturer", "collection", "mpn"]);
+  assertEquals(missingCore(coreValues({})).length, 7);
+});
+
+Deno.test("manufacturerFor knows common brands and leaves unclear ones blank", () => {
+  assertEquals(manufacturerFor("Hot Wheels"), "Mattel");
+  assertEquals(manufacturerFor("MATCHBOX"), "Mattel");
+  assertEquals(manufacturerFor("Funko Pop!"), "Funko");
+  assertEquals(manufacturerFor("Johnny Lightning"), "");
+  assertEquals(manufacturerFor("Some Brand"), "");
+  assertEquals(manufacturerFor(null), "");
+});
+
+Deno.test("normalizeYear keeps plausible four-digit years", () => {
+  const now = new Date("2026-12-19");
+  assertEquals(normalizeYear("©2024 Mattel", now), "2024");
+  assertEquals(normalizeYear("1968", now), "1968");
+  assertEquals(normalizeYear("2099", now), "");
+  assertEquals(normalizeYear("HKG47", now), "");
 });
