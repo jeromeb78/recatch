@@ -179,8 +179,8 @@ export default function WooImport() {
             {result.stocked ? `, ${result.stocked.toLocaleString()} with opening stock` : ""}.
             {result.skipped ? ` ${result.skipped.toLocaleString()} were already imported and left alone.` : ""}</p>
           {result.taken.length > 0 && <p className="warn-text">These SKUs were taken by products added since you reviewed, so those rows were skipped: {result.taken.join(", ")}. Read the store again to import them with new SKUs.</p>}
-          <p className="muted small">Woo keeps its own stock, prices and descriptions for now. Stock starts following this app when the store is switched over, which comes next.</p>
-          <div className="row-wrap"><Link to="/inventory" className="btn primary">Open inventory</Link><button className="btn" onClick={() => { setResult(null); setPlan(null); setRead(null); }}>Read the store again</button></div>
+          <p className="muted small">Woo keeps its own stock, prices and descriptions for now. Stock starts following this app when you switch the store over.</p>
+          <div className="row-wrap"><Link to="/inventory/sync" className="btn primary">Switch the store over</Link><Link to="/inventory" className="btn">Open inventory</Link><button className="btn" onClick={() => { setResult(null); setPlan(null); setRead(null); }}>Read the store again</button></div>
         </section>
       )}
 

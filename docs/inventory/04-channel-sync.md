@@ -109,6 +109,9 @@ API details and fees must be checked against each platform's current docs when i
 
 The Woo store keeps running the whole time. Customers notice nothing.
 
+*(Built: `/inventory/sync`, the `channel-sync` function and migration `channel_sync`. Steps 1, 4 and 5 below are how
+it works; the notes under "As built" say where it differs from the first design.)*
+
 1. **Read/Write key.** Replace today's Read key (Settings → Sales). The app checks it can write before going on.
 2. **Opening balance.** *Build inventory from my store* (module 3) creates one product for each Woo product or
    variation, matched by SKU. Its opening count is Woo's current stock, which you review and edit before saving. You
@@ -127,6 +130,32 @@ The Woo store keeps running the whole time. Customers notice nothing.
 6. **Prices** stay as they are in Woo until you approve recommendations (module 5). Titles and descriptions are not
    overwritten unless you choose *Manage listing content here* for each product. JTC's existing SEO descriptions are
    safe.
+
+**As built.**
+- *Switch over* reads the store's stock a page at a time (100 products, with their variations). For each linked listing:
+  - A product with no movements here but its import takes the store's number now (a count, *Stock in WooCommerce at
+    switch-over*), which also covers orders since the import.
+  - A product already scanned or counted here keeps this app's number. A different store number is listed as
+    *Different at switch-over*.
+  - A product whose stock the store doesn't track waits until it's counted here, then joins the sync on the next push.
+- There is no read-only window. Each listing records when its store stock was read (`stock_from`), and only orders
+  placed after that become sales here. Orders the store's number already included are never counted twice.
+- **Push** (`sync`) always brings in store orders first, then sends changed stock with `products/batch` or
+  `products/{id}/variations/batch` (up to 100 at a time): `manage_stock: true` and `stock_quantity` from the listing's
+  quantity rule. A stock movement marks the product's listings dirty (trigger), and a push clears that only if nothing
+  changed while it ran. Items the store refuses wait 2, 4, 8… minutes (up to 6 hours), and are listed after three tries.
+- **When it runs:** the app asks for a push a few seconds after a stock change (product page, or scans sent from the
+  scanner queue), and **Sync now** and **Check the store's stock** are on the page. There's no schedule yet: the
+  database has no pg_cron, so store orders reach this app's counts the next time someone changes stock here or opens
+  the page. Woo still lowers its own stock on each order, so the store never oversells while it waits. A schedule
+  (pg_cron calling `channel-sync`) or Woo order webhooks are the next step.
+- **Orders:** paid, on-hold and shipped orders are sales; cancelled and failed orders put back exactly what their
+  sale took, once. Refunded orders keep their sale (whether the item came back is for you to record). Changing the
+  quantity on an order that was already brought in isn't picked up.
+- **Check the store's stock** compares the store with what was last sent, for every product not waiting to be sent.
+  Orders are brought in after each page is read, so a sale isn't mistaken for an edit. A difference is listed as
+  *Changed in the store*, and this app's number is sent back.
+- **Pause** keeps bringing orders in but stops changing the store.
 
 Today's **Profit → Inventory on hand** estimate (bought − sold) stays for products without movements. Once a product
 has a count, its on-hand figure comes from the ledger.

@@ -76,6 +76,7 @@ export default function Inventory() {
           {canEdit && <Link to="/scan" className="btn primary"><CameraIcon size={18} />Scan</Link>}
           {canEdit && <button className="btn" onClick={() => setAdding(true)}>Add product</button>}
           {canEdit && <Link to="/inventory/import" className="btn">Import from Woo</Link>}
+          {canEdit && <Link to="/inventory/sync" className="btn">Store sync</Link>}
           <button className="btn" onClick={exportCsv} disabled={!rows.length}><DownloadIcon size={16} />CSV</button>
         </div>
       </div>

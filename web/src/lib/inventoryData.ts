@@ -1,6 +1,7 @@
 // Reads and writes for the inventory pages and scanner.
 import { supabase } from "./supabase";
 import { accountId } from "./account";
+import { nudgeChannelSync } from "./channelSync";
 import type { Candidate, LookupResult } from "./lookup";
 import type { ParsedCode } from "./barcode";
 
@@ -213,6 +214,7 @@ export async function recordMovement(m: { product_id: string; kind: string; quan
     ...m, user_id: accountId(), client_id: crypto.randomUUID(), counted: m.counted ?? null, location_id: m.location_id ?? null,
   });
   if (error) throw new Error(error.message);
+  nudgeChannelSync();
 }
 
 /** Sold units of a SKU in the last 90 days and the average price, from sales already synced (for buy check). */

@@ -49,3 +49,6 @@ verify_jwt = true
 
 [functions.woo-catalog]
 verify_jwt = true
+
+[functions.channel-sync]
+verify_jwt = true

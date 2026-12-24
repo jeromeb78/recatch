@@ -822,3 +822,12 @@ input.invalid { border-color: var(--danger); color: var(--danger); }
 .read-progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .sticky-actions { position: sticky; bottom: 0; background: var(--bg); padding: 12px 0; z-index: 2; }
 .woo-table td:nth-child(2) { min-width: 240px; }
+
+/* Store stock sync */
+.plain-list { list-style: none; margin: 0; padding: 0; }
+.plain-list > li { padding: 10px 0; border-top: 1px solid var(--hairline); gap: 12px; }
+.plain-list > li:first-child { border-top: 0; }
+.checklist { margin: 0; padding-left: 22px; }
+.checklist > li { padding-left: 4px; }
+.checklist > li.done::marker { color: var(--ok); }
+.checklist ul { margin: 4px 0; padding-left: 18px; }
