@@ -7,6 +7,7 @@ interface Store {
   id: string; name: string; store_url: string; status: string;
   stock_sync: "off" | "on" | "paused"; switched_over_at: string | null; stock_checked_at: string | null;
   listings: number; synced: number; pending: number; failing: number; last_pushed_at: string | null;
+  auto_sync: boolean; stock_synced_at: string | null; stock_error: string | null;
 }
 interface SyncEvent {
   id: string; channel_id: string | null; product_id: string | null; kind: string; message: string; created_at: string;
@@ -208,6 +209,16 @@ function Synced({ store, busy, run }: { store: Store; busy: string | null; run: 
       {store.listings - store.synced > 0 && (
         <p className="small muted">{(store.listings - store.synced).toLocaleString()} products aren't synced because the store doesn't track their stock. Count them here and they join the sync.</p>
       )}
+      <label className="toggle-row">
+        <input type="checkbox" checked={store.auto_sync} disabled={!!busy}
+          onChange={(e) => { const on = e.target.checked; run("auto", async () => { await callChannelSync({ action: "auto", channel: store.id, on }); }); }} />
+        <span><b>Sync automatically every 5 minutes</b>
+          <span className="muted small"> Brings in new store orders and sends stock changes even when no one has the app open.
+            {store.auto_sync ? "" : " Off: only changes made in this app and Sync now update the store, and store orders come in when you press Sync now."}</span>
+        </span>
+      </label>
+      <p className="small muted">Last sync {when(store.stock_synced_at)}.</p>
+      {store.stock_error && <p className="small warn-text" role="status">The last sync didn't work: {store.stock_error}</p>}
       {store.stock_sync === "paused" && <p className="small warn-text">Paused: store orders still come in as sales, but the store's stock isn't changed.</p>}
       {last && <p className="small">{last}</p>}
       {check && <p className="small">Checked {check.page} of {check.total} pages: {check.drift ? `${check.drift} products had different stock in the store and were set back.` : "the store matches."}</p>}

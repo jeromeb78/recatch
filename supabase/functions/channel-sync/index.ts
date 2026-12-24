@@ -11,6 +11,10 @@
 //   { action: "check_page", channel, page }       → { drift, page, totalPages }   finds stock someone changed in the store
 //   { action: "pause" | "resume", channel }       → { ok }
 //   { action: "resolve", event }                  → { ok }
+//   { action: "auto", channel, on }               → { ok }            turn the 5-minute schedule on or off for a store
+// The pg_cron schedule calls { action: "cron" } with the x-cron-secret header instead of a user token: it syncs every
+// switched-over store with automatic sync on, in every account. (So the gateway's JWT check is off for this function;
+// every other request is checked here with userFromRequest.)
 import { accountFor, adminClient, corsHeaders, json, publicError, userFromRequest, UserError } from "../_shared/utils.ts";
 import { validKeys } from "../_shared/woo.ts";
 import { StoreError, wooGet, wooSend } from "../_shared/woo_http.ts";
@@ -20,6 +24,9 @@ const PRODUCT_PAGE = 100;
 const ORDER_PAGES = 10;
 const PUSH_LIMIT = 500;
 const STOCK_FIELDS = "id,type,manage_stock,stock_quantity";
+// A scheduled run stops starting new stores after this, so it ends well inside the 150 s request limit and before the
+// next run starts.
+const CRON_BUDGET_MS = 100_000;
 
 type Db = ReturnType<typeof adminClient>;
 interface Store { id: string; base: string; key: string; secret: string; stock_sync: string; switched_over_at: string | null; stock_orders_through: string | null }
@@ -134,17 +141,58 @@ async function pushDirty(db: Db, owner: string, s: Store) {
 }
 
 async function syncStore(db: Db, owner: string, s: Store) {
-  const orders = await pullOrders(db, owner, s);
-  const { data: enabled, error } = await db.rpc("enable_ready_listings", { p_owner: owner, p_channel: s.id });
+  try {
+    const orders = await pullOrders(db, owner, s);
+    const { data: enabled, error } = await db.rpc("enable_ready_listings", { p_owner: owner, p_channel: s.id });
+    if (error) throw error;
+    // Paused: sales still come in so the count stays right, but the store isn't changed.
+    const push = s.stock_sync === "on" && orders.done ? await pushDirty(db, owner, s) : { pushed: 0, failed: 0, more: false };
+    await db.from("sales_channels").update({ stock_synced_at: new Date().toISOString(), stock_error: null }).eq("id", s.id);
+    return { sold: orders.sold, restocked: orders.restocked, short: orders.short, enabled: enabled ?? 0, ...push, more: push.more || !orders.done };
+  } catch (e) {
+    const msg = e instanceof StoreError || e instanceof UserError ? e.message : "The last sync didn't finish. It will be tried again.";
+    await db.from("sales_channels").update({ stock_error: msg.slice(0, 300) }).eq("id", s.id);
+    throw e;
+  }
+}
+
+/** The schedule's run: every switched-over store with automatic sync on, one after another, within the time budget. */
+async function cronRun(db: Db) {
+  const started = Date.now();
+  const { data: stores, error } = await db.from("sales_channels").select("id, user_id")
+    .eq("kind", "woocommerce").neq("stock_sync", "off").eq("auto_sync", true)
+    .order("stock_synced_at", { ascending: true, nullsFirst: true }); // the longest-waiting first
   if (error) throw error;
-  // Paused: sales still come in so the count stays right, but the store isn't changed.
-  const push = s.stock_sync === "on" && orders.done ? await pushDirty(db, owner, s) : { pushed: 0, failed: 0, more: false };
-  return { sold: orders.sold, restocked: orders.restocked, short: orders.short, enabled: enabled ?? 0, ...push, more: push.more || !orders.done };
+  let synced = 0, failed = 0, skipped = 0;
+  for (const s of stores ?? []) {
+    if (Date.now() - started > CRON_BUDGET_MS) { skipped++; continue; }
+    try {
+      await syncStore(db, s.user_id, await storeFor(db, s.user_id, s.id));
+      synced++;
+    } catch (e) {
+      failed++;
+      console.error("channel-sync cron", s.id, e instanceof StoreError || e instanceof UserError ? e.message : e);
+    }
+  }
+  return { stores: (stores ?? []).length, synced, failed, skipped };
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
+  const cronSecret = req.headers.get("x-cron-secret");
+  if (cronSecret) {
+    const db = adminClient();
+    const { data: ok } = await db.rpc("channel_sync_cron_ok", { p_secret: cronSecret });
+    if (ok !== true) return json({ error: "Unauthorized" }, 401);
+    try {
+      return json(await cronRun(db));
+    } catch (e) {
+      return publicError("channel-sync cron", e);
+    }
+  }
+
   const user = await userFromRequest(req);
   if (!user) return json({ error: "Unauthorized" }, 401);
 
@@ -157,7 +205,7 @@ Deno.serve(async (req) => {
 
     if (body.action === "status") {
       const { data: stores } = await db.from("sales_channels")
-        .select("id, name, store_url, status, stock_sync, switched_over_at, stock_checked_at")
+        .select("id, name, store_url, status, stock_sync, switched_over_at, stock_checked_at, auto_sync, stock_synced_at, stock_error")
         .eq("user_id", owner).eq("kind", "woocommerce").order("created_at");
       const out = [];
       for (const s of stores ?? []) {
@@ -249,6 +297,12 @@ Deno.serve(async (req) => {
     if (body.action === "pause" || body.action === "resume") {
       if (store.stock_sync === "off") return json({ error: "Switch this store over first" }, 400);
       await db.from("sales_channels").update({ stock_sync: body.action === "pause" ? "paused" : "on" }).eq("id", store.id);
+      return json({ ok: true });
+    }
+
+    if (body.action === "auto") {
+      if (typeof body.on !== "boolean") return json({ error: "Say whether automatic sync should be on or off" }, 400);
+      await db.from("sales_channels").update({ auto_sync: body.on }).eq("id", store.id);
       return json({ ok: true });
     }
 

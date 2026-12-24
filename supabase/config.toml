@@ -50,5 +50,6 @@ verify_jwt = true
 [functions.woo-catalog]
 verify_jwt = true
 
+# Called by pg_cron with x-cron-secret; user requests are checked inside the function.
 [functions.channel-sync]
-verify_jwt = true
+verify_jwt = false

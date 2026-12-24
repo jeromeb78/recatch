@@ -831,3 +831,5 @@ input.invalid { border-color: var(--danger); color: var(--danger); }
 .checklist > li { padding-left: 4px; }
 .checklist > li.done::marker { color: var(--ok); }
 .checklist ul { margin: 4px 0; padding-left: 18px; }
+.toggle-row { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.toggle-row input { margin-top: 3px; flex: none; }

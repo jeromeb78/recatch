@@ -374,7 +374,10 @@ needs a *Read/Write* key (the page checks the saved key and can replace it; that
 reads the store's stock once: products not yet worked on here take the store's number, products already scanned or
 counted here keep theirs. From then on the `channel-sync` function brings store orders in as sales (cancellations put
 the stock back) and sends changed stock to the store, turning on Woo's stock tracking for each product. The app asks
-for a push a few seconds after each stock change; differences, oversells and refused updates are listed on the page.
+for a push a few seconds after each stock change, and while a store's **Sync automatically** switch is on a pg_cron job
+(migration `channel_sync_schedule`, which needs the `project_url` Vault entry) syncs it every 5 minutes. `channel-sync`
+runs with the gateway's JWT check off so the schedule can call it with its own secret; user requests are checked in
+the function. Differences, oversells and refused updates are listed on the page.
 Prices, titles and descriptions in the store aren't changed. Details: `docs/inventory/04-channel-sync.md`.
 
 ## Profit: sales, cost of goods and inventory on hand
