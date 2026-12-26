@@ -144,11 +144,18 @@ it works; the notes under "As built" say where it differs from the first design.
   `products/{id}/variations/batch` (up to 100 at a time): `manage_stock: true` and `stock_quantity` from the listing's
   quantity rule. A stock movement marks the product's listings dirty (trigger), and a push clears that only if nothing
   changed while it ran. Items the store refuses wait 2, 4, 8… minutes (up to 6 hours), and are listed after three tries.
-- **When it runs:** the app asks for a push a few seconds after a stock change (product page, or scans sent from the
-  scanner queue), and **Sync now** and **Check the store's stock** are on the page. There's no schedule yet: the
-  database has no pg_cron, so store orders reach this app's counts the next time someone changes stock here or opens
-  the page. Woo still lowers its own stock on each order, so the store never oversells while it waits. A schedule
-  (pg_cron calling `channel-sync`) or Woo order webhooks are the next step.
+- **When it runs:**
+  - a few seconds after a stock change here (product page, or scans sent from the scanner queue);
+  - every 5 minutes, while the store's **Sync automatically** switch is on (the default once it's switched over).
+    pg_cron calls `channel-sync` with `{ action: "cron" }` and an `x-cron-secret` header; the secret is made inside the
+    database (Vault `channel_sync_cron_secret`) and checked with `channel_sync_cron_ok`. The job does nothing while no
+    store is switched over with the switch on. A run syncs the longest-waiting stores first and stops starting new
+    ones after 100 seconds. Migration `channel_sync_schedule`; it needs the `project_url` Vault entry first.
+  - **Sync now** and **Check the store's stock** on the page.
+
+  With the switch off, store orders reach this app's counts only when someone changes stock here or presses Sync now.
+  Woo still lowers its own stock on each order, so the store doesn't oversell while it waits. The page shows when the
+  last sync ran and why it failed, if it did.
 - **Orders:** paid, on-hold and shipped orders are sales; cancelled and failed orders put back exactly what their
   sale took, once. Refunded orders keep their sale (whether the item came back is for you to record). Changing the
   quantity on an order that was already brought in isn't picked up.
