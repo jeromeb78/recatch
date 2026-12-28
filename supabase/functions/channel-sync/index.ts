@@ -20,30 +20,59 @@ import { validKeys } from "../_shared/woo.ts";
 import { StoreError, wooGet, wooSend } from "../_shared/woo_http.ts";
 import { batchBody, batchResults, orderStockRows, publishedQty, pushBatches, storeStock, type OrderStockRow, type QtyRule, type WooStockOrder } from "../_shared/channel_sync.ts";
 
+import { missingScopes, shopifyStockRows, type ShopLocation, usableLocations, Q } from "../_shared/shopify.ts";
+import { type Gql, shopifyClient, shopifyOrders, shopifySetStock, shopifyStock } from "../_shared/shopify_http.ts";
+
+const STORES = ["woocommerce", "shopify"];
 const PRODUCT_PAGE = 100;
 const ORDER_PAGES = 10;
+const SHOPIFY_ORDER_PAGES = 25; // of 10 orders
 const PUSH_LIMIT = 500;
+const SHOPIFY_PUSH_LIMIT = 250; // each 50 take two or more calls
 const STOCK_FIELDS = "id,type,manage_stock,stock_quantity";
 // A scheduled run stops starting new stores after this, so it ends well inside the 150 s request limit and before the
 // next run starts.
 const CRON_BUDGET_MS = 100_000;
 
 type Db = ReturnType<typeof adminClient>;
-interface Store { id: string; base: string; key: string; secret: string; stock_sync: string; switched_over_at: string | null; stock_orders_through: string | null }
+interface Store { id: string; kind: string; base: string; key: string; secret: string; gql: Gql | null; location: string | null; stock_sync: string; switched_over_at: string | null; stock_orders_through: string | null }
 
 async function storeFor(db: Db, owner: string, id: unknown): Promise<Store> {
-  const { data: c } = await db.from("sales_channels").select("id, user_id, kind, store_url, stock_sync, switched_over_at, stock_orders_through")
+  const { data: c } = await db.from("sales_channels").select("id, user_id, kind, store_url, stock_sync, stock_location, switched_over_at, stock_orders_through")
     .eq("id", String(id ?? "")).maybeSingle();
   if (!c || c.user_id !== owner) throw new UserError("Unknown store");
-  if (c.kind !== "woocommerce" || !c.store_url) throw new UserError("Only a connected WooCommerce store can be switched over");
+  if (!STORES.includes(c.kind) || !c.store_url) throw new UserError("Only a connected WooCommerce or Shopify store can be switched over");
   const { data: stored, error } = await db.rpc("sales_secret_get", { p_channel: c.id });
   if (error || typeof stored !== "string") throw new UserError("Reconnect this store in Settings → Sales: its keys are missing");
-  const [key, secret] = stored.split(":");
-  return { id: c.id, base: c.store_url, key, secret, stock_sync: c.stock_sync, switched_over_at: c.switched_over_at, stock_orders_through: c.stock_orders_through };
+  const shopify = c.kind === "shopify";
+  const [key, secret] = shopify ? ["", ""] : stored.split(":");
+  return { id: c.id, kind: c.kind, gql: shopify ? shopifyClient(c.store_url, JSON.parse(stored)) : null, location: c.stock_location, base: c.store_url, key, secret, stock_sync: c.stock_sync, switched_over_at: c.switched_over_at, stock_orders_through: c.stock_orders_through };
+}
+
+function locationOf(s: Store): string {
+  if (!s.location) throw new UserError("Choose which Shopify location holds your stock first");
+  return s.location;
+}
+
+/** One page of a Shopify store's stock, for the products linked here (100 at a time, by listing). */
+async function shopifyStockPage(db: Db, s: Store, page: number) {
+  const { data, count, error } = await db.from("channel_listings").select("external_id", { count: "exact" })
+    .eq("channel_id", s.id).order("id").range((page - 1) * PRODUCT_PAGE, page * PRODUCT_PAGE - 1);
+  if (error) throw error;
+  const ids = (data ?? []).map((l) => l.external_id as string);
+  const rows: { external_id: string; stock: number | null; read_at: string }[] = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    const read_at = new Date().toISOString();
+    for (const [external_id, v] of await shopifyStock(s.gql!, locationOf(s), ids.slice(i, i + 50))) {
+      rows.push({ external_id, stock: v.tracked && v.available !== null ? Math.max(0, v.available) : null, read_at });
+    }
+  }
+  return { rows, totalPages: Math.max(1, Math.ceil((count ?? 0) / PRODUCT_PAGE)) };
 }
 
 /** One page of the store's stock: every simple product and every variation, as listing ids. */
-async function stockPage(s: Store, page: number) {
+async function stockPage(db: Db, s: Store, page: number) {
+  if (s.gql) return shopifyStockPage(db, s, page);
   const { body, totalPages } = await wooGet(s.base, "products", s.key, s.secret, {
     per_page: String(PRODUCT_PAGE), page: String(page), status: "any", orderby: "id", order: "asc", _fields: STOCK_FIELDS,
   });
@@ -76,19 +105,34 @@ async function pullOrders(db: Db, owner: string, s: Store) {
   const since = new Date(new Date(from).getTime() - 120_000).toISOString().replace(/\.\d+Z$/, "");
   const totals = { sold: 0, restocked: 0, short: 0 };
   let done = false;
+  const post = async (rows: OrderStockRow[]) => {
+    if (!rows.length) return;
+    const { data, error } = await db.rpc("post_channel_orders", { p_owner: owner, p_channel: s.id, p_rows: rows });
+    if (error) throw error;
+    totals.sold += data.sold;
+    totals.restocked += data.restocked;
+    totals.short += data.short;
+  };
+  if (s.gql) {
+    let through = passStart, after: string | null = null;
+    for (let page = 0; page < SHOPIFY_ORDER_PAGES; page++) {
+      const r = await shopifyOrders(s.gql, `${since}Z`, after, true);
+      await post(r.orders.flatMap(shopifyStockRows));
+      // Orders come oldest change first, so a busy stretch carries on from the last one read.
+      through = r.orders.at(-1)?.updatedAt ?? through;
+      after = r.next;
+      if (!after) { done = true; through = passStart; break; }
+    }
+    await db.from("sales_channels").update({ stock_orders_through: through }).eq("id", s.id);
+    return { ...totals, done };
+  }
   for (let page = 1; page <= ORDER_PAGES; page++) {
     const { body, totalPages } = await wooGet(s.base, "orders", s.key, s.secret, {
       per_page: "100", page: String(page), status: "any", orderby: "id", order: "asc", modified_after: since, dates_are_gmt: "true",
       _fields: "id,number,status,date_created_gmt,line_items",
     });
     const rows: OrderStockRow[] = (body as WooStockOrder[]).flatMap(orderStockRows);
-    if (rows.length) {
-      const { data, error } = await db.rpc("post_channel_orders", { p_owner: owner, p_channel: s.id, p_rows: rows });
-      if (error) throw error;
-      totals.sold += data.sold;
-      totals.restocked += data.restocked;
-      totals.short += data.short;
-    }
+    await post(rows);
     if (page >= totalPages || !(body as unknown[]).length) { done = true; break; }
   }
   // Not done (a very busy stretch): the next pass reads the same window again, and the ids make repeats harmless.
@@ -98,14 +142,15 @@ async function pullOrders(db: Db, owner: string, s: Store) {
 
 /** Sends changed stock to the store. Each listing shows its product's on hand, through its quantity rule. */
 async function pushDirty(db: Db, owner: string, s: Store) {
+  const limit = s.gql ? SHOPIFY_PUSH_LIMIT : PUSH_LIMIT;
   const now = new Date().toISOString();
   const { data: listings, error } = await db.from("channel_listings")
     .select("id, product_id, external_id, qty_rule, dirty_at")
     .eq("channel_id", s.id).eq("user_id", owner).eq("sync_enabled", true).not("dirty_at", "is", null)
-    .or(`next_push_at.is.null,next_push_at.lte.${now}`).order("dirty_at").limit(PUSH_LIMIT + 1);
+    .or(`next_push_at.is.null,next_push_at.lte.${now}`).order("dirty_at").limit(limit + 1);
   if (error) throw error;
-  const more = (listings ?? []).length > PUSH_LIMIT;
-  const todo = (listings ?? []).slice(0, PUSH_LIMIT);
+  const more = (listings ?? []).length > limit;
+  const todo = (listings ?? []).slice(0, limit);
   if (!todo.length) return { pushed: 0, failed: 0, more: false };
   const onHand = new Map<string, number>();
   const ids = [...new Set(todo.map((l) => l.product_id as string))];
@@ -117,9 +162,23 @@ async function pushDirty(db: Db, owner: string, s: Store) {
   const byId = new Map(todo.map((l) => [l.id as string, l]));
   const items = todo.map((l) => ({ listing: l.id as string, external_id: l.external_id as string, quantity: publishedQty(onHand.get(l.product_id) ?? 0, l.qty_rule as QtyRule) }));
   const results: { id: string; dirty_at: string; quantity: number; error: string | null }[] = [];
-  const badIds = items.filter((it) => !/^\d+(:\d+)?$/.test(it.external_id));
-  for (const it of badIds) results.push({ id: it.listing, dirty_at: byId.get(it.listing)!.dirty_at, quantity: it.quantity, error: "This listing's store id isn't a WooCommerce id" });
-  for (const batch of pushBatches(items)) {
+  const badIds = items.filter((it) => !(s.gql ? /^\d+:\d+$/ : /^\d+(:\d+)?$/).test(it.external_id));
+  for (const it of badIds) results.push({ id: it.listing, dirty_at: byId.get(it.listing)!.dirty_at, quantity: it.quantity, error: "This listing's store id isn't valid" });
+  if (s.gql) {
+    const good = items.filter((it) => /^\d+:\d+$/.test(it.external_id));
+    for (let i = 0; i < good.length; i += 50) {
+      const part = good.slice(i, i + 50);
+      let outcome: Map<string, string | null>;
+      try {
+        outcome = await shopifySetStock(s.gql, locationOf(s), part);
+      } catch (e) {
+        if (!(e instanceof StoreError) || e.code === "auth") throw e;
+        outcome = new Map(part.map((it) => [it.listing, e.message]));
+      }
+      for (const it of part) results.push({ id: it.listing, dirty_at: byId.get(it.listing)!.dirty_at, quantity: it.quantity, error: outcome.get(it.listing) ?? null });
+    }
+  }
+  for (const batch of s.gql ? [] : pushBatches(items)) {
     let outcome: Map<string, string | null>;
     try {
       const { body } = await wooSend(s.base, batch.path, s.key, s.secret, batchBody(batch));
@@ -160,7 +219,7 @@ async function syncStore(db: Db, owner: string, s: Store) {
 async function cronRun(db: Db) {
   const started = Date.now();
   const { data: stores, error } = await db.from("sales_channels").select("id, user_id")
-    .eq("kind", "woocommerce").neq("stock_sync", "off").eq("auto_sync", true)
+    .in("kind", STORES).neq("stock_sync", "off").eq("auto_sync", true)
     .order("stock_synced_at", { ascending: true, nullsFirst: true }); // the longest-waiting first
   if (error) throw error;
   let synced = 0, failed = 0, skipped = 0;
@@ -205,8 +264,8 @@ Deno.serve(async (req) => {
 
     if (body.action === "status") {
       const { data: stores } = await db.from("sales_channels")
-        .select("id, name, store_url, status, stock_sync, switched_over_at, stock_checked_at, auto_sync, stock_synced_at, stock_error")
-        .eq("user_id", owner).eq("kind", "woocommerce").order("created_at");
+        .select("id, kind, name, store_url, status, stock_sync, switched_over_at, stock_checked_at, auto_sync, stock_synced_at, stock_error")
+        .eq("user_id", owner).in("kind", STORES).order("created_at");
       const out = [];
       for (const s of stores ?? []) {
         // deno-lint-ignore no-explicit-any
@@ -239,7 +298,7 @@ Deno.serve(async (req) => {
 
     if (body.action === "sync" && !body.channel) {
       // Every switched-over store in the account (the app calls this after stock changes).
-      const { data: stores } = await db.from("sales_channels").select("id").eq("user_id", owner).eq("kind", "woocommerce").neq("stock_sync", "off");
+      const { data: stores } = await db.from("sales_channels").select("id").eq("user_id", owner).in("kind", STORES).neq("stock_sync", "off");
       const total = { sold: 0, restocked: 0, short: 0, enabled: 0, pushed: 0, failed: 0, more: false };
       for (const { id } of stores ?? []) {
         const r = await syncStore(db, owner, await storeFor(db, owner, id));
@@ -251,7 +310,30 @@ Deno.serve(async (req) => {
 
     const store = await storeFor(db, owner, body.channel);
 
+    if (body.action === "locations") {
+      if (!store.gql) return json({ locations: [], current: null });
+      const { locations } = await store.gql(Q.locations);
+      return json({ locations: usableLocations(locations.nodes as ShopLocation[]).map(({ id, name }) => ({ id, name })), current: store.location });
+    }
+
+    if (body.action === "set_location") {
+      if (!store.gql) return json({ error: "Only Shopify stores have locations" }, 400);
+      if (store.stock_sync !== "off") return json({ error: "The location can't be changed after switching over" }, 400);
+      const { locations } = await store.gql(Q.locations);
+      if (!usableLocations(locations.nodes as ShopLocation[]).some((l) => l.id === body.location)) return json({ error: "That location isn't in this store" }, 400);
+      const { error } = await db.from("sales_channels").update({ stock_location: body.location }).eq("id", store.id);
+      if (error) throw error;
+      return json({ ok: true });
+    }
+
     if (body.action === "check_write") {
+      if (store.gql) {
+        const { currentAppInstallation: app } = await store.gql(Q.shop);
+        const missing = missingScopes(app.accessScopes.map((x: { handle: string }) => x.handle));
+        if (missing.length) return json({ error: `The Shopify app is missing these permissions: ${missing.join(", ")}` }, 400);
+        locationOf(store);
+        return json({ ok: true });
+      }
       // An empty batch changes nothing, but the store only accepts it from a key that may write.
       await wooSend(store.base, "products/batch", store.key, store.secret, {});
       return json({ ok: true });
@@ -259,6 +341,7 @@ Deno.serve(async (req) => {
 
     if (body.action === "rekey") {
       // Store keys are Sales settings too: changing them needs both.
+      if (store.gql) return json({ error: "Update a Shopify store's keys in Settings → Sales" }, 400);
       if (await accountFor(user, body.account, "reports", "edit") !== owner) return json({ error: "Changing the store's keys needs edit access to Sales" }, 403);
       if (!validKeys(body.key, body.secret)) return json({ error: "Paste the Consumer key (ck_…) and Consumer secret (cs_…) from WooCommerce" }, 400);
       const key = String(body.key).trim(), secret = String(body.secret).trim();
@@ -272,8 +355,8 @@ Deno.serve(async (req) => {
 
     if (body.action === "switch_page") {
       const page = Math.max(1, Math.min(1000, Math.floor(Number(body.page) || 1)));
-      if (page === 1) await wooSend(store.base, "products/batch", store.key, store.secret, {}); // fail early on a Read key
-      const { rows, totalPages } = await stockPage(store, page);
+      if (page === 1 && !store.gql) await wooSend(store.base, "products/batch", store.key, store.secret, {}); // fail early on a Read key
+      const { rows, totalPages } = await stockPage(db, store, page);
       const total = { synced: 0, counted: 0, kept: 0, waiting: 0, unknown: 0 };
       for (let i = 0; i < rows.length; i += 400) {
         const { data, error } = await db.rpc("switch_listing_stock", { p_owner: owner, p_actor: user.id, p_channel: store.id, p_rows: rows.slice(i, i + 400) });
@@ -312,7 +395,7 @@ Deno.serve(async (req) => {
 
     if (body.action === "check_page") {
       const page = Math.max(1, Math.min(1000, Math.floor(Number(body.page) || 1)));
-      const { rows, totalPages } = await stockPage(store, page);
+      const { rows, totalPages } = await stockPage(db, store, page);
       // Orders placed up to now become sales first (which marks their listings to be pushed, so they're skipped
       // below): a sale the store already counted isn't mistaken for someone editing stock.
       await pullOrders(db, owner, await storeFor(db, owner, store.id));

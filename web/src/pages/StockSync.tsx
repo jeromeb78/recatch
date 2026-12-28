@@ -1,10 +1,10 @@
-// Switching a WooCommerce store over: from then on this app's stock is what the store shows (docs/inventory/04-channel-sync.md).
+// Switching a WooCommerce or Shopify store over: from then on this app's stock is what the store shows (docs/inventory/04-channel-sync.md).
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { callChannelSync } from "../lib/channelSync";
 
 interface Store {
-  id: string; name: string; store_url: string; status: string;
+  id: string; kind: "woocommerce" | "shopify"; name: string; store_url: string; status: string;
   stock_sync: "off" | "on" | "paused"; switched_over_at: string | null; stock_checked_at: string | null;
   listings: number; synced: number; pending: number; failing: number; last_pushed_at: string | null;
   auto_sync: boolean; stock_synced_at: string | null; stock_error: string | null;
@@ -55,7 +55,7 @@ export default function StockSync() {
 
       {err && <p className="error" role="alert">{err}</p>}
       {!stores ? <p className="muted">Loading…</p> : stores.length === 0 ? (
-        <section className="card"><p>No WooCommerce store is connected. Connect it in <Link to="/settings">Settings → Sales</Link> first.</p></section>
+        <section className="card"><p>No WooCommerce or Shopify store is connected. Connect one in <Link to="/settings">Settings → Sales</Link> first.</p></section>
       ) : stores.map((s) => s.stock_sync === "off"
         ? <SwitchOver key={s.id} store={s} busy={busy} run={run} />
         : <Synced key={s.id} store={s} busy={busy} run={run} />)}
@@ -86,17 +86,30 @@ export default function StockSync() {
 type Run = (label: string, fn: () => Promise<void>) => Promise<void>;
 
 function SwitchOver({ store, busy, run }: { store: Store; busy: string | null; run: Run }) {
+  const shopify = store.kind === "shopify";
   const [canWrite, setCanWrite] = useState<boolean | null>(null);
   const [keyErr, setKeyErr] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ page: number; total: number } | null>(null);
   const [totals, setTotals] = useState<SwitchTotals | null>(null);
   const [confirm, setConfirm] = useState(false);
 
-  useEffect(() => {
+  const [places, setPlaces] = useState<{ locations: { id: string; name: string }[]; current: string | null } | null>(null);
+
+  const checkWrite = useCallback(() => {
     callChannelSync({ action: "check_write", channel: store.id })
-      .then(() => setCanWrite(true))
+      .then(() => { setCanWrite(true); setKeyErr(null); })
       .catch((e) => { setCanWrite(false); setKeyErr(e.message); });
   }, [store.id]);
+  useEffect(checkWrite, [checkWrite]);
+  useEffect(() => {
+    if (shopify) callChannelSync<NonNullable<typeof places>>({ action: "locations", channel: store.id }).then(setPlaces).catch((e) => setKeyErr(e.message));
+  }, [shopify, store.id]);
+
+  const pickLocation = (location: string) => run("location", async () => {
+    await callChannelSync({ action: "set_location", channel: store.id, location });
+    setPlaces((p) => p && { ...p, current: location });
+    checkWrite();
+  });
 
   const switchOver = () => run("switch", async () => {
     const sum: SwitchTotals = { synced: 0, counted: 0, kept: 0, waiting: 0, unknown: 0 };
@@ -116,20 +129,35 @@ function SwitchOver({ store, busy, run }: { store: Store; busy: string | null; r
       <h2>{store.name}</h2>
       <ol className="checklist stack-sm">
         <li className={store.listings > 0 ? "done" : undefined}>
-          <b>Import the store's products.</b>{" "}
+          <b>{shopify ? "Add your products to the store." : "Import the store's products."}</b>{" "}
           {store.listings > 0
             ? <span className="ok">{store.listings.toLocaleString()} store products are linked to products here.</span>
-            : <span><Link to="/inventory/import">Import from Woo</Link> first.</span>}
+            : shopify ? <span><Link to="/inventory/publish">Publish products</Link> first. Ones the store already has are matched by SKU.</span>
+            : <span><Link to="/inventory/import">Import from Woo</Link> or <Link to="/inventory/publish">publish products</Link> first.</span>}
         </li>
         <li className={canWrite ? "done" : undefined}>
-          <b>Give the app a Read/Write key.</b>{" "}
+          <b>{shopify ? "Let the app change stock." : "Give the app a Read/Write key."}</b>{" "}
           {canWrite === null ? <span className="muted">Checking the saved key…</span>
             : canWrite ? <span className="ok">The saved key can update stock.</span>
             : <>
                 <span className="warn-text">{keyErr}</span>
-                <WriteKeyForm channel={store.id} onDone={() => { setCanWrite(true); setKeyErr(null); }} />
+                {!shopify && <WriteKeyForm channel={store.id} onDone={() => { setCanWrite(true); setKeyErr(null); }} />}
               </>}
         </li>
+        {shopify && (
+          <li className={places?.current ? "done" : undefined}>
+            <b>Choose the location that holds your stock.</b>
+            {places && (
+              <label className="field">Shopify location
+                <select value={places.current ?? ""} disabled={!!busy} onChange={(e) => pickLocation(e.target.value)}>
+                  {!places.current && <option value="">Choose…</option>}
+                  {places.locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                </select>
+              </label>
+            )}
+            {places && places.locations.length > 1 && <p className="small warn-text">All of this app's stock goes to this one location. Set your products to 0 at the others in Shopify, or the store will sell more than you have.</p>}
+          </li>
+        )}
         <li>
           <b>Switch over.</b>{" "}
           <span>The app reads each product's stock in the store once:</span>
@@ -149,7 +177,7 @@ function SwitchOver({ store, busy, run }: { store: Store; busy: string | null; r
           {totals.counted ? ` (${totals.counted.toLocaleString()} took the store's number)` : ""}
           {totals.kept ? `, ${totals.kept.toLocaleString()} kept this app's count` : ""}
           {totals.waiting ? `, ${totals.waiting.toLocaleString()} wait for a count` : ""}.
-          {totals.unknown ? ` ${totals.unknown.toLocaleString()} store products aren't imported yet, so they're left alone.` : ""}
+          {totals.unknown ? ` ${totals.unknown.toLocaleString()} store products aren't linked to products here, so they're left alone.` : ""}
         </p>
       )}
 
@@ -159,7 +187,7 @@ function SwitchOver({ store, busy, run }: { store: Store; busy: string | null; r
         </div>
       ) : (
         <div className="callout stack-sm">
-          <p><b>From now on, change stock here, not in WooCommerce.</b> Edits made in the store's admin will be set back to this app's number. Orders keep working as they do now.</p>
+          <p><b>From now on, change stock here, not in {shopify ? "Shopify" : "WooCommerce"}.</b> Edits made in the store's admin will be set back to this app's number. Orders keep working as they do now.</p>
           <div className="actions tight">
             <button className="primary" disabled={!!busy} onClick={switchOver}>{busy === "switch" ? "Switching over…" : "Switch over now"}</button>
             <button className="btn" disabled={!!busy} onClick={() => setConfirm(false)}>Cancel</button>

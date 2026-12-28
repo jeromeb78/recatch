@@ -8,8 +8,9 @@ export function toCsv(rows: Record<string, unknown>[], columns: string[]): strin
   return [columns.join(","), ...rows.map((r) => columns.map((c) => cell(r[c])).join(","))].join("\r\n");
 }
 
-export function download(filename: string, content: string) {
-  const blob = new Blob(["﻿" + content], { type: "text/csv;charset=utf-8" });
+/** `bom` helps Excel read accents. Leave it off for files another site reads by its first column name (eBay). */
+export function download(filename: string, content: string, bom = true) {
+  const blob = new Blob([(bom ? "\uFEFF" : "") + content], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
