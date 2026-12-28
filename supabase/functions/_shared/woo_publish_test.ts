@@ -1,4 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
+import { plainText } from "./woo_http.ts";
 import { wooCreateBody, wooMatches, wooRetryWithout } from "./woo_publish.ts";
 
 const l = { title: "Skyline", html: "<p>x</p>", sku: "HW-1", price: 5, quantity: 2, gtin: "027084049381", image: "https://x.test/a.jpg", details: [{ name: "Brand", value: "Hot Wheels" }], live: false };
@@ -18,4 +19,9 @@ Deno.test("SKU matches are exact, and variations belong to their parent", () => 
 
 Deno.test("what to retry without", () => {
   assertEquals(["product_invalid_global_unique_id", "woocommerce_product_image_upload_error", "product_invalid_sku", null].map(wooRetryWithout), ["gtin", "image", null, null]);
+});
+
+Deno.test("a store's error message loses its tags, nested ones too", () => {
+  assertEquals(plainText("<strong>Error:</strong> SKU <em>A1</em> is taken"), "Error: SKU A1 is taken");
+  assertEquals(["<scr<script>ipt>x", "<<script>script>x", "a <script"].map((t) => plainText(t).includes("<")), [false, false, false]);
 });

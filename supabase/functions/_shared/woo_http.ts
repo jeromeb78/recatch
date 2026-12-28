@@ -13,6 +13,9 @@ export class StoreError extends Error {
   }
 }
 
+/** Text without its HTML tags. No "<" can be left over, whatever the input. */
+export const plainText = (html: string) => html.split("<").map((part, i) => (i ? part.slice(part.indexOf(">") + 1) : part)).join("").trim();
+
 /** GET from the store, following at most 3 redirects and only to public https hosts. */
 export function wooGet(base: string, path: string, key: string, secret: string, params: Record<string, string> = {}) {
   return wooRequest("GET", base, path, key, secret, params);
@@ -69,7 +72,7 @@ async function wooRequest(method: "GET" | "POST", base: string, path: string, ke
       const said = await res.json().catch(() => null) as { code?: unknown; message?: unknown } | null;
       throw new StoreError(`The store answered with an error (${res.status})`,
         res.status >= 500 ? "unanswered" : typeof said?.code === "string" ? said.code : null,
-        typeof said?.message === "string" ? said.message.replace(/<[^>]*>/g, "").slice(0, 200) : null);
+        typeof said?.message === "string" ? plainText(said.message).slice(0, 200) : null);
     }
     const body = await res.json().catch(() => null);
     if (body === null) throw new StoreError("The store didn't send WooCommerce data. Check the address.", "unanswered");
