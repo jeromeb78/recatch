@@ -495,7 +495,7 @@ Receipts aren't sent with a tax return. Keep them, and send only what an IRS let
 - **Short-lived file links.** Receipt photos/PDFs are private; the app signs 5-minute links and renews them while a
   receipt is open.
 - **Security headers** (`vercel.json`, `public/_headers`): a strict Content-Security-Policy (scripts only from this
-  site, data only to Supabase), no framing, HSTS, nosniff, a strict referrer policy and a locked-down permissions policy.
+  site, plus WebAssembly for the barcode reader; data only to Supabase), no framing, HSTS, nosniff, a strict referrer policy and a locked-down permissions policy.
   If you move Supabase projects, update the project URL in the CSP.
 - Extension codes, Claude connector tokens and invite links are random tokens stored only as SHA-256 hashes.
 - Extraction never stores full card numbers; the model is told to keep only "Visa ending 1234".

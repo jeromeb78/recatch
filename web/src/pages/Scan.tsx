@@ -228,6 +228,8 @@ export default function Scan() {
     try {
       session.current = await startCamera(video.current, (r) => handleRef.current(r.text));
       setCamOn(true);
+      // The camera still works for photos when the decoder can't load, so say so instead of silently reading nothing.
+      warmUp().catch(() => setCamErr("The barcode reader couldn't load. Reload the page, or use a scanner or type the code."));
     } catch (e) {
       const name = (e as DOMException).name;
       setCamErr(name === "NotAllowedError" ? "Camera access was blocked. Allow the camera for this site in your browser settings, or use a scanner or type the code."

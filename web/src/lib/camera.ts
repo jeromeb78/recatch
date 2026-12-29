@@ -27,13 +27,12 @@ export async function decodeImageData(img: ImageData): Promise<CameraRead | null
   return hit ? { text: hit.text, format: String(hit.format) } : null;
 }
 
-/** Loads the decoder ahead of the first scan so it isn't slow. */
+/**
+ * Loads the decoder ahead of the first scan so it isn't slow. Throws when it can't load. It needs
+ * 'wasm-unsafe-eval' in the site's Content-Security-Policy (web/vercel.json and web/public/_headers).
+ */
 export async function warmUp(): Promise<void> {
-  try {
-    await readBarcodes(new ImageData(8, 8), { ...OPTIONS, formats: ["EAN-13"] });
-  } catch {
-    // Nothing to read in a blank image; the module is loaded either way.
-  }
+  await readBarcodes(new ImageData(8, 8), { ...OPTIONS, formats: ["EAN-13"] });
 }
 
 export interface CameraSession {
