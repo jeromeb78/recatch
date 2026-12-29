@@ -5,7 +5,7 @@ import { accountId, useAccount } from "../lib/account";
 import { money, relative } from "../lib/format";
 import { download, toCsv } from "../lib/csv";
 import { buildPnl, costBasis, onHand, skuKey, type PBuyLine, type POrder, type PSaleLine, type PTrip, type Pnl } from "../lib/pnl";
-import { refreshStale, useChannels, usePaymentAccounts, useShippingAccounts, type Channel, type PaymentAccount, type ShippingAccount } from "../lib/sales";
+import { isStore, refreshStale, useChannels, usePaymentAccounts, useShippingAccounts, type Channel, type PaymentAccount, type ShippingAccount } from "../lib/sales";
 import { reconcileShipping, type RShipment, type ShippingCheck } from "../lib/shipping";
 import { inScope, reconcile, type Reconciliation, type ROrder, type RPayment } from "../lib/reconcile";
 import { candidatesFrom, suggest, type Candidate } from "../lib/skuMatch";
@@ -184,7 +184,7 @@ export function Profit({ year, biz, periodBuys, trips, profile, saveProfile }: {
           <b className={`big-number sm ${pnl.profit < 0 ? "neg" : ""}`}>{money(pnl.profit)}</b><span className="muted small">margin {pct(pnl.margin)}</span></div>
       </div>
 
-      {channels.some((c) => c.kind === "woocommerce" && c.backfill_cursor !== "done") && (
+      {channels.some((c) => isStore(c) && c.backfill_cursor !== "done") && (
         <p className="banner warn">
           Your store's orders are still importing{syncing ? " (running now)" : " — open Settings → Sales and choose Continue import"}. Until it
           finishes, some Stripe payments show up as having no store order and items sold aren't costed yet.
@@ -229,7 +229,7 @@ export function Profit({ year, biz, periodBuys, trips, profile, saveProfile }: {
       <p className="muted small">
         Cost of goods uses each SKU's average landed cost (tax and shipping included) across everything you bought.
         Sales leave out sales tax you collected ({money(pnl.taxCollected)}). Fully refunded orders are treated as returned to stock.
-        {channels.filter((c) => c.kind === "woocommerce" && c.last_synced_at).map((c) => ` ${c.name} synced ${relative(c.last_synced_at)}.`)}
+        {channels.filter((c) => isStore(c) && c.last_synced_at).map((c) => ` ${c.name} synced ${relative(c.last_synced_at)}.`)}
       </p>
     </div>
   );

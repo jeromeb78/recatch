@@ -11,6 +11,20 @@ orders back so stock is right everywhere (no overselling the last unit on two si
 in phase order: WooCommerce (read/write), eBay, Shopify, Etsy, Google Merchant Center feed, generic CSV export, Amazon.
 **Out:** auctions, best-offer negotiation, messaging buyers, label buying (Easyship stays as is).
 
+## What's built
+
+| Channel | Publish products | Stock out | Orders in | How |
+|---|---|---|---|---|
+| WooCommerce | yes | yes | yes | REST key |
+| Shopify | yes | yes | yes | Dev Dashboard app keys, for stores in the app's own organization |
+| eBay | draft CSV only | no | no | uploaded by hand in Seller Hub |
+| Etsy, Amazon, Google Merchant Center | no | no | no | need developer accounts and approval |
+
+The code is simpler than the plan below: `channel-publish` (adding and updating), `channel-sync` (stock and orders) and
+`_shared/shopify*.ts`, `_shared/woo*.ts`, with no job queue. `claim_listing` stops two people adding the same product at
+once and, when a store doesn't answer, holds the product for five minutes so a retry finds it by SKU instead of adding
+it twice.
+
 ## Adapter interface
 
 ```ts

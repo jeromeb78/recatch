@@ -52,7 +52,12 @@ export default function ProductPage() {
           <h1>{p.title} {p.is_chase && <span className="pill warn">{p.variant || "Chase"}</span>}</h1>
           <span className="muted small">{[tpl?.name, p.brand, p.mpn, p.variant && !p.is_chase ? p.variant : null, p.condition].filter(Boolean).join(" · ")}</span>
         </div>
-        {canEdit && !editing && <button className="btn" onClick={() => setEditing(true)}>Edit</button>}
+        {canEdit && !editing && (
+          <div className="row-wrap">
+            <Link to={`/inventory/publish?product=${p.id}`} className="btn">Publish</Link>
+            <button className="btn" onClick={() => setEditing(true)}>Edit</button>
+          </div>
+        )}
       </div>
       {err && <p className="error">{err}</p>}
 
@@ -213,7 +218,7 @@ function EditCard({ p, tpl, onDone, onError }: {
 }) {
   const [f, setF] = useState({
     title: p.title, sku: p.sku, brand: p.brand ?? "", mpn: p.mpn ?? "", variant: p.variant ?? "", is_chase: p.is_chase,
-    condition: p.condition ?? "", condition_note: p.condition_note ?? "",
+    condition: p.condition ?? "", condition_note: p.condition_note ?? "", description: p.description ?? "",
     list_price: p.list_price != null ? String(p.list_price) : "", cost_override: p.cost_override != null ? String(p.cost_override) : "",
     attributes: { ...(p.attributes ?? {}) } as Record<string, string>,
   });
@@ -227,7 +232,7 @@ function EditCard({ p, tpl, onDone, onError }: {
     try {
       await updateProduct(p.id, {
         title: f.title.trim(), sku: f.sku.trim(), brand: f.brand.trim() || null, mpn: f.mpn.trim() || null, variant: f.variant.trim() || null,
-        is_chase: f.is_chase, condition: f.condition || null, condition_note: f.condition_note.trim() || null,
+        is_chase: f.is_chase, condition: f.condition || null, condition_note: f.condition_note.trim() || null, description: f.description.trim() || null,
         list_price: f.list_price ? Number(f.list_price) : null, cost_override: f.cost_override ? Number(f.cost_override) : null,
         attributes: Object.fromEntries(Object.entries({ ...f.attributes, year: normalizeYear(f.attributes.year) || (f.attributes.year ?? "").trim() })
           .map(([k, v]) => [k, (v ?? "").trim()]).filter(([, v]) => v)),
@@ -268,6 +273,7 @@ function EditCard({ p, tpl, onDone, onError }: {
         </div>
         <label className="check-line"><input type="checkbox" checked={f.is_chase} onChange={(e) => set({ is_chase: e.target.checked })} />Chase or limited variant</label>
         <label className="field">Condition notes<textarea rows={2} value={f.condition_note} onChange={(e) => set({ condition_note: e.target.value })} /></label>
+        <label className="field">Description for store listings<textarea rows={4} maxLength={5000} value={f.description} onChange={(e) => set({ description: e.target.value })} placeholder="Blank = the name and details are used" /></label>
         <div className="row-wrap">
           <button className="btn primary" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
           <button type="button" className="btn" onClick={onDone}>Cancel</button>

@@ -4,12 +4,12 @@ import { accountId, useAccount } from "../lib/account";
 import { useBusinesses } from "../lib/businesses";
 import { money, relative, shortDate } from "../lib/format";
 import {
-  callPayments, callSales, callShipping, saveImport, syncPayments, syncShipping, syncStore, useChannels, usePaymentAccounts, useShippingAccounts,
+  callPayments, callSales, callShipping, isStore, saveImport, syncPayments, syncShipping, syncStore, useChannels, usePaymentAccounts, useShippingAccounts,
   type Channel, type PaymentAccount, type ShippingAccount,
 } from "../lib/sales";
 import { detectPreset, FIELD_LABEL, importSales, parseCsv, PRESETS, type Field, type ImportResult, type Mapping, type Preset } from "../lib/salesImport";
 
-/** Settings → Sales: connect a WooCommerce store or import marketplace files, so reports can show profit. */
+/** Settings → Sales: connect a WooCommerce or Shopify store or import marketplace files, so reports can show profit. */
 export function SalesSection() {
   const { can } = useAccount();
   const canSee = can("reports");
@@ -18,7 +18,7 @@ export function SalesSection() {
   const { accounts, reload: reloadAccounts } = usePaymentAccounts(canSee);
   const { accounts: shippers, reload: reloadShippers } = useShippingAccounts(canSee);
   const { active: businesses } = useBusinesses();
-  const [mode, setMode] = useState<null | "woo" | "stripe" | "easyship" | { importInto?: string }>(null);
+  const [mode, setMode] = useState<null | "woo" | "shopify" | "stripe" | "easyship" | { importInto?: string }>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
 
   useEffect(() => {
@@ -63,15 +63,19 @@ export function SalesSection() {
       {canEdit && mode === null && (
         <div className="actions">
           <button className="primary" onClick={() => setMode("woo")}>Connect WooCommerce</button>
+          <button onClick={() => setMode("shopify")}>Connect Shopify</button>
           <button onClick={() => setMode("stripe")}>Connect Stripe</button>
           <button onClick={() => setMode("easyship")}>Connect Easyship</button>
           <button onClick={() => setMode({})}>Import eBay, Etsy or Shopify sales</button>
         </div>
       )}
       {mode === "woo" && <ConnectWoo businesses={businesses} onDone={() => { setMode(null); reload(); }} />}
+      {mode === "shopify" && (
+        <ConnectShopify businesses={businesses} hasFiles={(channels ?? []).some((c) => c.kind === "csv")} onDone={() => { setMode(null); reload(); }} />
+      )}
       {mode === "stripe" && <ConnectStripe businesses={businesses} onDone={() => { setMode(null); reloadAccounts(); }} />}
       {mode === "easyship" && <ConnectEasyship businesses={businesses} onDone={() => { setMode(null); reloadShippers(); }} />}
-      {mode !== null && mode !== "woo" && mode !== "stripe" && mode !== "easyship" && (
+      {mode !== null && mode !== "woo" && mode !== "shopify" && mode !== "stripe" && mode !== "easyship" && (
         <ImportFile channels={(channels ?? []).filter((c) => c.kind === "csv")} businesses={businesses} into={mode.importInto}
           onDone={() => { setMode(null); reload(); }} />
       )}
@@ -104,7 +108,7 @@ function ChannelRow({ c, orders, canEdit, businesses, reload, onImport }: {
     reload();
   }
   async function disconnect() {
-    const what = c.kind === "woocommerce" ? "Disconnect this store? Its saved keys and" : "Remove these imported sales? All";
+    const what = isStore(c) ? "Disconnect this store? Its saved keys and" : "Remove these imported sales? All";
     if (!confirm(`${what} ${orders ?? ""} orders copied into Receipt Catcher are deleted. Your store itself isn't changed.`)) return;
     const { error } = await supabase.from("sales_channels").delete().eq("id", c.id);
     if (error) setMsg(error.message);
@@ -115,20 +119,20 @@ function ChannelRow({ c, orders, canEdit, businesses, reload, onImport }: {
     <li className="channel">
       <div className="row-between">
         <div className="grow">
-          <b>{c.name}</b> <span className="pill">{c.kind === "woocommerce" ? "WooCommerce" : "Imported files"}</span>
+          <b>{c.name}</b> <span className="pill">{c.kind === "woocommerce" ? "WooCommerce" : c.kind === "shopify" ? "Shopify" : "Imported files"}</span>
           <div className="muted small">
             {orders !== undefined && `${orders.toLocaleString()} orders · `}
-            {c.kind === "woocommerce"
+            {isStore(c)
               ? (c.backfill_cursor !== "done" ? "importing all orders…" : c.last_synced_at ? `synced ${relative(c.last_synced_at)}` : "not synced yet")
               : `added ${shortDate(c.created_at)}`}
           </div>
         </div>
         {canEdit && (
           <div className="actions tight">
-            {c.kind === "woocommerce"
+            {isStore(c)
               ? <button className="btn sm" onClick={sync} disabled={!!busy}>{busy ?? (c.backfill_cursor !== "done" ? "Continue import" : "Sync now")}</button>
               : <button className="btn sm" onClick={onImport}>Import more</button>}
-            <button className="link danger small" onClick={disconnect}>{c.kind === "woocommerce" ? "Disconnect" : "Remove"}</button>
+            <button className="link danger small" onClick={disconnect}>{isStore(c) ? "Disconnect" : "Remove"}</button>
           </div>
         )}
       </div>
@@ -144,10 +148,12 @@ function ChannelRow({ c, orders, canEdit, businesses, reload, onImport }: {
       {c.status === "error" && (
         <p className="banner warn">
           {c.last_error ?? "The last sync failed."}{" "}
-          {canEdit && c.kind === "woocommerce" && <button className="link" onClick={() => setRekey(true)}>Update keys</button>}
+          {canEdit && isStore(c) && <button className="link" onClick={() => setRekey(true)}>Update keys</button>}
         </p>
       )}
-      {rekey && <WooKeys channel={c.id} onDone={() => { setRekey(false); reload(); }} />}
+      {rekey && (c.kind === "shopify"
+        ? <ShopifyKeys channel={c.id} onDone={() => { setRekey(false); reload(); }} />
+        : <WooKeys channel={c.id} onDone={() => { setRekey(false); reload(); }} />)}
       {msg && <p className="muted small">{msg}</p>}
     </li>
   );
@@ -496,6 +502,128 @@ function ConnectWoo({ businesses, onDone }: { businesses: { id: string; name: st
         <label className="field">Consumer key<input required autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="ck_…" /></label>
         <label className="field">Consumer secret<input required type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="cs_…" /></label>
       </div>
+      {businesses.length > 0 && (
+        <label className="field">Sales belong to
+          <select value={business} onChange={(e) => setBusiness(e.target.value)}>
+            {businesses.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            <option value="">Not assigned</option>
+          </select>
+        </label>
+      )}
+      {error && <p className="error">{error}</p>}
+      <div className="actions tight">
+        <button className="primary" disabled={!!busy}>{busy ?? "Connect and copy orders"}</button>
+        <button type="button" className="link" onClick={onDone} disabled={!!busy}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+function ShopifyHelp() {
+  return (
+    <ol className="muted small help-steps">
+      <li>In the Shopify <b>Dev Dashboard</b> (dev.shopify.com/dashboard), signed in as the store's owner, create an app named “Receipt Catcher”.</li>
+      <li>Give it these access scopes, then release the version:{" "}
+        <span className="mono">write_products, write_inventory, read_locations, read_orders, write_publications</span></li>
+      <li>Install the app on your store.</li>
+      <li>Open the app's <b>Settings</b> and copy the <b>Client ID</b> and <b>Client secret</b> here. They're stored encrypted.</li>
+    </ol>
+  );
+}
+
+type ShopifyKeyFields = { client_id: string; client_secret: string; token: string };
+
+function ShopifyKeyInputs({ value, onChange }: { value: ShopifyKeyFields; onChange: (v: ShopifyKeyFields) => void }) {
+  const [old, setOld] = useState(false);
+  return old ? (
+    <>
+      <label className="field">Admin API access token<input required type="password" autoComplete="off" value={value.token} onChange={(e) => onChange({ client_id: "", client_secret: "", token: e.target.value })} placeholder="shpat_…" /></label>
+      <button type="button" className="link small" onClick={() => { setOld(false); onChange({ client_id: "", client_secret: "", token: "" }); }}>Use a Client ID and secret</button>
+    </>
+  ) : (
+    <>
+      <div className="row-wrap">
+        <label className="field">Client ID<input required autoComplete="off" value={value.client_id} onChange={(e) => onChange({ ...value, client_id: e.target.value })} /></label>
+        <label className="field">Client secret<input required type="password" autoComplete="off" value={value.client_secret} onChange={(e) => onChange({ ...value, client_secret: e.target.value })} /></label>
+      </div>
+      <button type="button" className="link small" onClick={() => setOld(true)}>I have an older custom app with an access token</button>
+    </>
+  );
+}
+
+function ShopifyKeys({ channel, onDone }: { channel: string; onDone: () => void }) {
+  const [keys, setKeys] = useState<ShopifyKeyFields>({ client_id: "", client_secret: "", token: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await callSales({ action: "rekey", channel, ...keys });
+      onDone();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+    setBusy(false);
+  }
+  return (
+    <form className="stack-sm" onSubmit={submit}>
+      <ShopifyHelp />
+      <ShopifyKeyInputs value={keys} onChange={setKeys} />
+      {error && <p className="error">{error}</p>}
+      <div className="actions tight"><button className="primary" disabled={busy}>{busy ? "Checking…" : "Save keys"}</button></div>
+    </form>
+  );
+}
+
+function ConnectShopify({ businesses, hasFiles, onDone }: { businesses: { id: string; name: string }[]; hasFiles: boolean; onDone: () => void }) {
+  const [shop, setShop] = useState("");
+  const [keys, setKeys] = useState<ShopifyKeyFields>({ client_id: "", client_secret: "", token: "" });
+  const [business, setBusiness] = useState(businesses[0]?.id ?? "");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [connected, setConnected] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy("Checking the store…");
+    setError(null);
+    try {
+      const r = await callSales({ action: "connect_shopify", shop, ...keys, business: business || null });
+      setBusy("Copying orders…");
+      const note = (r.note as string | null) ?? "";
+      let copied = "";
+      try {
+        const n = await syncStore((r.channel as Channel).id, (k) => setBusy(`Copying orders… ${k.toLocaleString()}`));
+        copied = `${n.toLocaleString()} orders copied.`;
+      } catch (err) {
+        copied = `Orders weren't all copied: ${(err as Error).message}`;
+      }
+      setConnected([`Connected.`, copied, note].filter(Boolean).join(" "));
+    } catch (err) {
+      setError((err as Error).message);
+    }
+    setBusy(null);
+  }
+
+  if (connected) {
+    return (
+      <div className="callout stack-sm">
+        <p>{connected}</p>
+        <p className="small">Next: add products from <b>Inventory → Publish</b>, then switch the store over in <b>Inventory → Store sync</b> so its stock follows this app.</p>
+        <div className="actions tight"><button className="primary" onClick={onDone}>Done</button></div>
+      </div>
+    );
+  }
+  return (
+    <form className="stack-sm sales-form" onSubmit={submit}>
+      <h3>Connect Shopify</h3>
+      <ShopifyHelp />
+      <p className="muted small">Shopify shares the last 60 days of orders with an app unless it also has <span className="mono">read_all_orders</span>.</p>
+      {hasFiles && <p className="small warn-text">If you imported Shopify files here before, remove that import first. Orders in both would be counted twice.</p>}
+      <label className="field">Store address<input required autoCapitalize="none" value={shop} onChange={(e) => setShop(e.target.value)} placeholder="your-store.myshopify.com" /></label>
+      <ShopifyKeyInputs value={keys} onChange={setKeys} />
       {businesses.length > 0 && (
         <label className="field">Sales belong to
           <select value={business} onChange={(e) => setBusiness(e.target.value)}>

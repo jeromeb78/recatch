@@ -22,6 +22,7 @@ export interface Product {
   image_url: string | null;
   cost_override: number | null;
   list_price: number | null;
+  description: string | null;
   archived_at: string | null;
   created_at: string;
 }
@@ -77,7 +78,7 @@ export interface LookupResponse extends LookupResult {
   error?: string;
 }
 
-const PRODUCT_COLS = "id, user_id, sku, title, template, brand, mpn, variant, is_chase, condition, condition_note, grade, attributes, image_url, cost_override, list_price, archived_at, created_at";
+const PRODUCT_COLS = "id, user_id, sku, title, template, brand, mpn, variant, is_chase, condition, condition_note, grade, attributes, image_url, cost_override, list_price, description, archived_at, created_at";
 
 const num = (v: unknown) => (v == null ? null : Number(v));
 

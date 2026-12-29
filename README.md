@@ -105,6 +105,9 @@ supabase functions deploy payments-sync
 supabase functions deploy shipping-sync
 supabase functions deploy mcp --no-verify-jwt
 supabase functions deploy product-lookup
+supabase functions deploy woo-catalog
+supabase functions deploy channel-sync --no-verify-jwt
+supabase functions deploy channel-publish
 ```
 
 (`supabase functions deploy` with no name deploys all of them using the settings in `supabase/config.toml`.)
@@ -369,16 +372,30 @@ with Woo's SKU kept as a store SKU. Woo's stock becomes the opening stock (a rec
 one, else a count). Each Woo product is linked to its product in `channel_listings` (migration `channel_listings`),
 so running the import again skips what's already in. Nothing is pushed back to Woo until the store is switched over.
 
-**Store sync** (`/inventory/sync`) switches a WooCommerce store over so this app's stock is what the store shows. It
-needs a *Read/Write* key (the page checks the saved key and can replace it; that needs Sales edit too). Switching over
+**Publish** (`/inventory/publish`) sends products from the inventory to a connected WooCommerce or Shopify store
+(`channel-publish` function). New products go in as drafts unless you choose to put them on sale. Before adding
+anything it looks for the SKU in the store: a match is linked and not changed, so nothing is added twice. For products
+already in the store you choose what to send: the price, or the name and description. A barcode shared by several of
+your products (a case mix) is left out. **eBay** has no live connection: the page makes a draft-listing CSV to upload
+in Seller Hub, for one eBay category at a time. Etsy and Amazon aren't built.
+
+**Shopify** connects in Settings → Sales with a Dev Dashboard app's Client ID and secret (scopes `write_products`,
+`write_inventory`, `read_locations`, `read_orders`, and `write_publications` to show products on the Online Store).
+Shopify only gives such an app access to stores in its own organization, so letting other sellers connect their stores
+needs a public Shopify app with OAuth, which isn't built. Orders older than 60 days need `read_all_orders`. Shopify
+stock is written to one location, chosen on the Store sync page. The Admin API version is `SHOPIFY_VERSION` in
+`_shared/shopify.ts`; Shopify retires versions after about a year, so move it up at least yearly.
+
+**Store sync** (`/inventory/sync`) switches a WooCommerce or Shopify store over so this app's stock is what the store shows. A
+WooCommerce store needs a *Read/Write* key (the page checks the saved key and can replace it; that needs Sales edit too). Switching over
 reads the store's stock once: products not yet worked on here take the store's number, products already scanned or
 counted here keep theirs. From then on the `channel-sync` function brings store orders in as sales (cancellations put
-the stock back) and sends changed stock to the store, turning on Woo's stock tracking for each product. The app asks
+the stock back) and sends changed stock to the store, turning on the store's stock tracking for each product. The app asks
 for a push a few seconds after each stock change, and while a store's **Sync automatically** switch is on a pg_cron job
 (migration `channel_sync_schedule`, which needs the `project_url` Vault entry) syncs it every 5 minutes. `channel-sync`
 runs with the gateway's JWT check off so the schedule can call it with its own secret; user requests are checked in
 the function. Differences, oversells and refused updates are listed on the page.
-Prices, titles and descriptions in the store aren't changed. Details: `docs/inventory/04-channel-sync.md`.
+Store sync doesn't change prices, titles or descriptions. Details: `docs/inventory/04-channel-sync.md`.
 
 ## Profit: sales, cost of goods and inventory on hand
 

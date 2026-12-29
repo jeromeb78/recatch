@@ -20,6 +20,7 @@ import ProductPage from "./pages/Product";
 import Scan from "./pages/Scan";
 import WooImport from "./pages/WooImport";
 import StockSync from "./pages/StockSync";
+import Publish from "./pages/Publish";
 import OAuthConsent from "./pages/OAuthConsent";
 import Privacy from "./pages/Privacy";
 import Invite from "./pages/Invite";
@@ -163,6 +164,7 @@ function Shell({ userId, email }: { userId: string; email: string }) {
           <Route path="/inventory" element={<Allowed area="inventory"><Inventory /></Allowed>} />
           <Route path="/inventory/import" element={<Allowed area="inventory" level="edit"><WooImport /></Allowed>} />
           <Route path="/inventory/sync" element={<Allowed area="inventory" level="edit"><StockSync /></Allowed>} />
+          <Route path="/inventory/publish" element={<Allowed area="inventory" level="edit"><Publish /></Allowed>} />
           <Route path="/inventory/:id" element={<Allowed area="inventory"><ProductPage /></Allowed>} />
           <Route path="/scan" element={<Allowed area="inventory" level="edit"><Scan /></Allowed>} />
           <Route path="/settings" element={<Settings userId={userId} email={email} />} />
