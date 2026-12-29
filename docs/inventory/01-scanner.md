@@ -36,9 +36,11 @@
 The phone camera is the main way to scan. USB and Bluetooth scanners are supported, but the camera path must be fast
 and reliable without them.
 
-- **One decoder everywhere.** A ZXing-C++ WebAssembly decoder is the default on every phone. Using one decoder gives
-  the same results on iPhone and Android, and reads UPC/EAN add-ons. The browser's built-in `BarcodeDetector` is used
-  only as a faster first try where it exists. The decoder loads when the app opens, so the first scan isn't slow.
+- **The phone's own reader first.** Where the browser has `BarcodeDetector` (Chrome on Android), it looks at each frame
+  first. A ZXing-C++ WebAssembly decoder tries the frames it can't read, and is the only decoder on iPhone. The
+  decoder loads when the app opens, so the first scan isn't slow.
+- **Small codes.** The camera runs at 1080p where it can, and a "Zoom 2×" button lets you hold the phone far enough
+  back to focus. With several codes in view, the one nearest the aiming line is read.
 - **Reads glossy blisters and small cards:**
   - It decodes the center region first, then the full frame.
   - It tries several image sizes and inverted contrast.

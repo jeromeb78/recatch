@@ -62,6 +62,7 @@ export default function Scan() {
   const [camOn, setCamOn] = useState(false);
   const [camErr, setCamErr] = useState<string | null>(null);
   const [torch, setTorch] = useState(false);
+  const [zoom, setZoom] = useState(false);
   const [typed, setTyped] = useState("");
   const [queue, setQueue] = useState({ waiting: 0, failed: 0 });
   const [msg, setMsg] = useState<string | null>(null);
@@ -169,8 +170,9 @@ export default function Scan() {
   const handle = useCallback(async (raw: string) => {
     const code = raw.trim();
     if (!code || cur?.busy) return;
-    if (!repeat.current.accept(code, performance.now())) return;
     const parsed = parseScan(code);
+    // Two decoders can spell one barcode differently (UPC-A or EAN-13, with or without an add-on): count it once.
+    if (!repeat.current.accept(parsed.gtin ?? code, performance.now())) return;
     setMsg(null);
     setNeedsInfo(null);
     setBuyInfo(null);
@@ -242,6 +244,7 @@ export default function Scan() {
     session.current = null;
     setCamOn(false);
     setTorch(false);
+    setZoom(false);
   }
   useEffect(() => () => session.current?.stop(), []);
 
@@ -423,6 +426,9 @@ export default function Scan() {
           {camOn && <button className="btn" onClick={stopCam}>Stop camera</button>}
           {camOn && session.current?.hasTorch && (
             <button className={`btn${torch ? " on" : ""}`} onClick={async () => { if (await session.current!.torch(!torch)) setTorch(!torch); }}>Torch {torch ? "off" : "on"}</button>
+          )}
+          {camOn && session.current?.hasZoom && (
+            <button className={`btn${zoom ? " on" : ""}`} aria-pressed={zoom} onClick={async () => { if (await session.current!.zoom(!zoom)) setZoom(!zoom); }}>Zoom 2×</button>
           )}
           <button className="btn" onClick={snapCard}>Snap the card</button>
           <form className="grow" onSubmit={(e) => { e.preventDefault(); repeat.current.clear(); handle(typed); setTyped(""); }}>
